@@ -1,0 +1,302 @@
+:root{
+  --primary:#173e68; --primary-2:#244e78; --navy:#102c4c; --ink:#1d3046; --muted:#596b7e;
+  --tint:#f3f6fa; --line:#d8e1ea; --ok:#10b27a;
+  --grad:linear-gradient(135deg,#244e78,#102c4c);
+  --shadow:0 6px 24px rgba(16,44,76,.07);
+}
+/* Formal hospital masthead, with white work surfaces for touch-screen use. */
+html body>header{background:#102c4c;border-bottom:3px solid #c6ad78;backdrop-filter:none;box-shadow:0 4px 16px #102c4c12}
+html body>header .logo{background:#fff;padding:5px;border-radius:.4rem}
+html body>header .name b{color:#fff}
+html body>header .name small{color:#d5e0ed}
+html body>header .notice{border-radius:.65rem}
+html body .panel{border-radius:.85rem;box-shadow:var(--shadow)}
+html body .btn{border-radius:.6rem;background:var(--navy);box-shadow:0 4px 12px #102c4c16;min-height:2.8rem}
+html body .btn:hover{background:#244e78;box-shadow:0 6px 18px #102c4c20;transform:none}
+html body .btn.ghost{background:#fff;border-color:#a5b6c8;color:var(--navy);box-shadow:none}
+html body .btn.text-btn{background:transparent;box-shadow:none;color:var(--navy)}
+html body :is(input,select,textarea){border-color:#b1bfce;border-radius:.55rem;background-color:#fff}
+html body :is(input,select,textarea):focus{border-color:#397bb7;box-shadow:0 0 0 3px #397bb725}
+html body .layout-options input{background:transparent}
+html body #home{background:#fff;border:1px solid var(--line);border-top:4px solid #c6ad78;border-radius:1rem;padding:4.1rem 2rem 1.8rem;box-shadow:var(--shadow)}
+html body #home .settings-open{top:.8rem;right:.9rem;border-radius:.5rem;box-shadow:none}
+html body #home .eyebrow{border-radius:.4rem;letter-spacing:.02em;background:#e8eff6}
+html body .home-insert-icon{width:5.4rem;height:5.4rem;display:grid;place-items:center;border:1px solid #d1deeb;border-radius:1rem;background:#f3f6fa;margin:.4rem auto 1rem}
+html body .home-insert-icon svg{width:3.2rem;height:3.2rem}
+html body #home .home-reader{background:#f3f6fa;border-radius:.6rem;box-shadow:none;border-color:#cad7e4}
+html body #homeManualLookup{max-width:42rem;width:100%;border-radius:.6rem;font-size:1.05rem}
+html body .home-route-hint{border-top:1px solid var(--line);padding-top:1rem;max-width:42rem;margin:1.1rem auto}
+html body .screen>h2{border-left:4px solid #c6ad78;padding-left:.7rem}
+html body .form-progress{color:var(--muted)}
+html body .ptitle b{border-radius:.45rem;background:var(--navy)}
+html body :is(.booking-summary-card,.appointment-card){border-radius:.65rem}
+html body .visit-symptom-choice{border-radius:.55rem}
+html body .settings-open:focus-visible,html body .btn:focus-visible{outline:3px solid #397bb7;outline-offset:3px}
+@media(max-width:600px){
+  html body #home{padding:4rem 1rem 1.2rem}
+  html body>header{padding:.65rem 1rem;flex-wrap:wrap}
+  html body>header .name{flex:1;min-width:0}
+  html body>header .notice{order:3;flex:1 1 100%;margin-left:0;min-width:0}
+  html body>header .notice-copy span{white-space:normal}
+  html body #homeManualLookup{white-space:normal}
+}
+@media(min-width:900px) and (min-aspect-ratio:4/3){
+  html body #home{padding:3.2rem 1.8rem 1.1rem}
+  html body .home-insert-icon{width:4rem;height:4rem;margin:.2rem auto .6rem}
+  html body .home-insert-icon svg{width:2.6rem;height:2.6rem}
+  html body #home .home-reader{margin:.8rem auto;min-height:3.5rem;padding:.7rem 1rem}
+  html body #home .home-route-hint{margin:.8rem auto;padding-top:.7rem}
+}
+.booking-summary-heading{margin-top:1rem;color:var(--navy)}
+.home-insert-icon{display:flex;justify-content:center;margin:.8rem auto;color:var(--primary)}
+.home-insert-icon svg{width:4rem;height:4rem;stroke-width:1.5}
+.home-card-instruction{margin:.7rem 0;color:var(--muted);text-align:center}
+#home .home-reader{box-sizing:border-box;width:100%;max-width:42rem;min-height:4.25rem;margin:1.1rem auto;padding:1rem 1.25rem;justify-content:center;flex-wrap:nowrap;gap:.85rem;text-align:center}
+#home .home-reader svg{flex:0 0 2rem}
+#home .home-reader .card-status{flex:0 1 auto;min-width:0;font-size:clamp(.95rem,1.25vw,1.1rem);line-height:1.6;overflow-wrap:anywhere}
+#home h1{margin-bottom:.8rem}
+.home-route-hint{margin:1rem 0;color:var(--ink);text-align:center;line-height:1.8}
+#homeManualLookup{display:block;margin:1rem auto}
+#home>.hint{text-align:center;margin-top:1rem}
+.booking-summary-list{display:grid;gap:.7rem;margin:.7rem 0}
+.booking-summary-card{border:1px solid var(--line);border-radius:.9rem;padding:.8rem 1rem;background:var(--tint)}
+.booking-summary-card dl{display:grid;grid-template-columns:1fr 1fr;gap:.6rem 1rem}
+.booking-summary-card dt{font-size:.8rem;color:var(--muted)}
+.booking-summary-card dd{margin:0;font-weight:600;overflow-wrap:anywhere}
+#appointmentList{display:grid;gap:.8rem;margin:1rem 0}
+.appointment-card{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:1rem;padding:1rem;border:1px solid var(--line);border-radius:1rem;background:#fff}
+.appointment-info{min-width:0}
+.appointment-department{font-size:1.2rem;line-height:1.5;overflow-wrap:anywhere}
+.appointment-meta{display:flex;flex-wrap:wrap;gap:.5rem 1.8rem;margin:.55rem 0}
+.appointment-meta dt{font-size:.8rem;color:var(--muted)}
+.appointment-meta dd{font-size:1.15rem;font-weight:700;color:var(--navy)}
+.appointment-status{display:inline-block;padding:.25rem .65rem;border-radius:.5rem;background:#eaf3ff;color:var(--primary);font-size:.8rem;font-weight:600}
+.appointment-card[data-state="checked_in"]{background:#f1fcf7;border-color:#b8e9d2}
+.appointment-card[data-state="checked_in"] .appointment-status{background:#dcf6e8;color:#087347}
+.appointment-card[data-state="in_exam"] .appointment-status{background:#e4efff;color:#16499b}
+.appointment-card[data-state="completed"] .appointment-status{background:#edf0f5;color:#44546b}
+.appointment-card[data-state="waiting"] .appointment-status{background:#fff3da;color:#8a5600}
+.appointment-note{max-width:12rem;color:#087347;font-size:.9rem;line-height:1.6}
+#appointmentList .btn{font-size:1rem;padding:.7rem 1rem;min-width:9rem}
+#appointmentList .btn:disabled{cursor:not-allowed}
+@media(max-width:600px){.appointment-card{grid-template-columns:minmax(0,1fr)}.appointment-note{max-width:none}#appointmentList .btn{width:100%}}
+@media(max-width:560px){.booking-summary-card dl{grid-template-columns:1fr}}
+*{box-sizing:border-box;margin:0}
+/* ขนาดตัวอักษรผูกกับความสูงจอ ให้พอดี 16:9 (เช่น 1920x1080) */
+html{font-size:max(14px,min(2.3vh,3.6vw))}
+body{
+  font-family:'Noto Sans Thai',Tahoma,sans-serif;color:var(--ink);background:#eef2f6;
+  min-height:100vh;display:flex;flex-direction:column;overflow-x:hidden;
+}
+/* ลูกบอลเบลอสีฟ้าเป็นพื้นหลัง */
+body::before,body::after{content:none;position:fixed;z-index:-1;border-radius:50%;filter:blur(90px);opacity:.6}
+body::before{width:42vw;height:42vw;top:-14vw;right:-10vw;background:#b9d8ff}
+body::after{width:36vw;height:36vw;bottom:-16vw;left:-10vw;background:#c6efff}
+svg{width:1.2em;height:1.2em;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+h1,h2,h3,.big strong{font-family:'Prompt','Noto Sans Thai',sans-serif;color:var(--navy);font-weight:600}
+
+/* หัวเว็บ */
+header{display:flex;align-items:center;gap:1rem;padding:.8rem 2.2rem;background:rgba(255,255,255,.78);backdrop-filter:blur(14px);border-bottom:1px solid var(--line)}
+.logo{width:clamp(56px,3.8rem,80px);height:clamp(56px,3.8rem,80px);flex:none;display:grid;place-items:center;background:transparent}
+.logo img{display:block;width:100%;height:100%;object-fit:contain}
+.name b{display:block;font-family:'Prompt',sans-serif;font-size:1.35rem;color:var(--navy);font-weight:600;line-height:1.2}
+.name small{color:var(--muted);font-size:.8rem}
+.notice{--notice-color:#10b981;margin-left:auto;display:flex;align-items:center;gap:.7rem;min-width:18rem;background:#effcf7;color:var(--notice-color);border:1px solid #a7f3d0;padding:.4rem .9rem .4rem .55rem;border-radius:1.5rem;font-weight:600;font-size:.9rem;transition:color .25s,background .25s,border-color .25s}
+.notice-ring{position:relative;width:4.1rem;height:4.1rem;flex:none}
+.notice-ring svg{width:100%;height:100%;transform:rotate(-90deg)}
+.notice-ring circle{fill:none;stroke-width:7}
+.ring-track{stroke:rgba(16,185,129,.18)}
+.ring-progress{stroke:var(--notice-color);stroke-linecap:round;stroke-dasharray:175.93;stroke-dashoffset:0;transition:stroke .25s,stroke-dashoffset .8s linear}
+.notice-ring strong{position:absolute;inset:0;display:grid;place-items:center;color:var(--notice-color);font-family:'Prompt','Noto Sans Thai',sans-serif;font-size:1.35rem;line-height:1}
+.notice-copy{display:flex;flex-direction:column;gap:.08rem;min-width:0}
+.notice-copy b{font-family:'Prompt','Noto Sans Thai',sans-serif;font-size:1.05rem;line-height:1.15}
+.notice-copy span{color:var(--ink);font-size:.82rem;white-space:nowrap}
+
+main{flex:1;display:flex;justify-content:center;align-items:center;padding:1.5rem 2.5rem}
+.screen{display:none;width:100%;max-width:70rem}
+.screen.active{display:block;animation:rise .4s ease both}
+@keyframes rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+.eyebrow{width:max-content;margin:0 auto 1rem;background:var(--tint);color:var(--primary);border:1px solid var(--line);padding:.3rem 1.2rem;border-radius:2rem;font-weight:600}
+h1{font-size:2.4rem;text-align:center;margin-bottom:2.2rem}
+h2{font-size:1.9rem;margin-bottom:1.1rem}
+
+/* การ์ดเลือกหน้าแรก */
+.choices{display:grid;grid-template-columns:1fr 1fr;gap:2rem}
+.big{
+  position:relative;text-align:left;font:inherit;cursor:pointer;border:1px solid var(--line);border-radius:1.8rem;
+  padding:2.2rem 2.2rem 2.4rem;background:#fff;box-shadow:var(--shadow);display:grid;gap:.4rem;
+  transition:transform .2s,box-shadow .2s;
+}
+.big:hover,.big:focus-visible{transform:translateY(-6px);box-shadow:0 22px 44px -12px rgba(10,98,232,.35);outline:none}
+.big .ico{width:4.6rem;height:4.6rem;border-radius:1.3rem;background:var(--tint);color:var(--primary);display:grid;place-items:center;margin-bottom:1rem}
+.big .ico svg{width:2.4rem;height:2.4rem}
+.big strong{font-size:1.9rem}
+.big small{font-size:1.05rem;color:var(--muted)}
+.big .go{position:absolute;right:1.8rem;bottom:1.8rem;width:3rem;height:3rem;border-radius:50%;background:var(--tint);color:var(--primary);display:grid;place-items:center;font-style:normal;font-size:1.4rem;font-weight:700}
+.big:not(.alt){background:var(--grad);border-color:transparent;box-shadow:0 22px 44px -14px rgba(10,98,232,.6)}
+.big:not(.alt) strong{color:#fff}
+.big:not(.alt) small{color:rgba(255,255,255,.88)}
+.big:not(.alt) .ico,.big:not(.alt) .go{background:rgba(255,255,255,.22);color:#fff}
+
+/* ฟอร์ม */
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:1.6rem}
+.panel{background:#fff;border:1px solid var(--line);border-radius:1.6rem;padding:1.4rem 1.8rem 1.7rem;box-shadow:var(--shadow);margin-top:0}
+.ptitle{display:flex;align-items:center;gap:.7rem;font-size:1.25rem;margin-bottom:.3rem}
+.ptitle b{width:2rem;height:2rem;border-radius:50%;background:var(--grad);color:#fff;display:grid;place-items:center;font-size:1rem}
+label{display:block;font-weight:600;font-size:1.05rem;margin-top:.8rem}
+input,select,textarea{
+  width:100%;margin-top:.35rem;padding:.65rem 1rem;font:inherit;font-size:1.3rem;color:var(--navy);
+  background:var(--tint);border:2px solid transparent;border-radius:1rem;transition:.15s;
+}
+input::placeholder,textarea::placeholder{color:#a3b5cf}
+input:focus,select:focus,textarea:focus{outline:none;background:#fff;border-color:var(--primary);box-shadow:0 0 0 5px rgba(10,98,232,.15)}
+select{
+  appearance:none;-webkit-appearance:none;cursor:pointer;padding-right:3rem;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%230a62e8' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat:no-repeat;background-position:right 1rem center;background-size:1.2rem;
+}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:1rem}
+.hint{font-size:.8rem;color:var(--muted);margin-top:.8rem}
+.muted{color:var(--muted)}
+.form-progress{display:flex;justify-content:flex-end;align-items:center;color:var(--muted);font-size:.9rem;margin-bottom:.45rem}
+.field-message{display:block;min-height:1.15em;margin:.22rem .2rem 0;font-size:.82rem;font-weight:500;color:#dc2626}
+.field-message.ok{color:#059669}
+label.field-invalid input,label.field-invalid select,label.field-invalid textarea{border-color:#fca5a5;background:#fff7f7}
+label.field-valid input,label.field-valid select,label.field-valid textarea{border-color:#86efac;background:#f0fdf4}
+
+.actions{display:flex;justify-content:space-between;gap:1rem;margin-top:1.5rem}
+.btn{
+  font:inherit;font-size:1.35rem;font-weight:700;cursor:pointer;border:2px solid transparent;border-radius:3rem;
+  padding:.85rem 2.4rem;min-width:12rem;background:var(--grad);color:#fff;
+  box-shadow:0 12px 26px -8px rgba(10,98,232,.55);transition:transform .15s,box-shadow .15s;
+}
+.btn:hover{transform:translateY(-2px);box-shadow:0 16px 30px -8px rgba(10,98,232,.65)}
+.btn.ghost{background:#fff;color:var(--primary);border-color:var(--line);box-shadow:none}
+.btn.ghost:hover{border-color:var(--primary)}
+
+.narrow{max-width:38rem;margin:1.2rem auto 0}
+.big-name{font-size:1.9rem;margin:.3rem 0}
+.center{text-align:center}
+.center .actions{justify-content:center}
+.tick{width:5rem;height:5rem;margin:0 auto 1rem;border-radius:50%;background:linear-gradient(135deg,#34d399,var(--ok));color:#fff;display:grid;place-items:center;box-shadow:0 14px 28px -8px rgba(16,178,122,.6)}
+.tick svg{width:2.6rem;height:2.6rem}
+#dbody{font-size:1.2rem;line-height:1.9;margin:.8rem 0 1.4rem;color:var(--ink)}
+
+/* จอแนวตั้ง / มือถือ */
+@media (max-aspect-ratio:1/1){
+  .choices,.cols{grid-template-columns:1fr}
+  .notice{display:flex}
+}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+/* ปุ่มขยายตัวอักษร และป้ายเวลาที่เหลือ */
+.notice.warning{--notice-color:#f59e0b;background:#fff8e7;border-color:#fcd34d}
+.notice.danger{--notice-color:#ef4444;background:#fff1f2;border-color:#fecaca}
+
+.modal-backdrop{position:fixed;inset:0;z-index:10;display:grid;place-items:center;padding:1.5rem;background:rgba(14,36,71,.45);backdrop-filter:blur(4px)}
+.modal-backdrop[hidden]{display:none}
+.modal{width:min(100%,34rem);padding:2rem;background:#fff;border:1px solid var(--line);border-radius:1.6rem;box-shadow:0 24px 60px rgba(14,36,71,.28);text-align:center}
+.modal h2{margin-bottom:.7rem}
+.modal-message{color:var(--ink);font-size:1.1rem;line-height:1.7;margin-bottom:1.4rem}
+.modal-actions{justify-content:center;flex-wrap:wrap}
+@media (max-width:600px){
+  header{padding:.7rem 1rem;gap:.6rem}
+  .name b{font-size:1rem}
+  .name small{font-size:.7rem}
+  .notice{min-width:0;padding:.3rem .55rem .3rem .35rem;gap:.45rem}
+  .notice-ring{width:3.25rem;height:3.25rem}
+  .notice-ring strong{font-size:1rem}
+  .notice-copy span{font-size:.68rem;white-space:normal;line-height:1.15}
+  .notice-copy b{font-size:.85rem}
+  main{padding:1rem}
+  .actions{flex-direction:column-reverse}
+  .actions .btn{width:100%}
+}
+
+/* ===== เพิ่มเติม: กันพลาด / ใช้งานง่ายขึ้น ===== */
+[hidden]{display:none!important}
+.modal p{font-size:1.1rem;line-height:1.7;margin-bottom:.6rem}
+.modal .actions{justify-content:center;flex-wrap:wrap}
+.btn:disabled{opacity:.6;cursor:wait;transform:none;box-shadow:none}
+.btn:focus-visible{outline:4px solid rgba(10,98,232,.35);outline-offset:3px}
+.tick.warn{background:linear-gradient(135deg,#fbbf24,#f59e0b);box-shadow:0 14px 28px -8px rgba(245,158,11,.6)}
+
+/* ===== ส่วนอ่านบัตรประชาชน ===== */
+.card-box{display:flex;align-items:center;gap:1rem;flex-wrap:wrap;margin:0 0 1rem;padding:.8rem 1.2rem;background:#fff;border:1px solid var(--line);border-radius:1.2rem;box-shadow:var(--shadow);--cc:var(--primary)}
+.card-box svg{width:2rem;height:2rem;color:var(--cc)}
+.card-status{flex:1 1 16rem;font-weight:600;color:var(--cc)}
+.card-box[data-state="reading"]{--cc:var(--primary);border-color:var(--primary)}
+.card-box[data-state="done"]{--cc:#087a56;border-color:#86efac;background:#f0fdf4}
+.card-box[data-state="error"]{--cc:#b91c1c;border-color:#fca5a5;background:#fff7f7}
+.card-box[data-state="stale"]{--cc:#b45309;border-color:#fcd34d;background:#fff8e7}
+.card-box .card-btn{padding:.55rem 1.4rem;min-width:0;font-size:1.1rem}
+#visitReasonForm{display:grid;gap:1rem;margin-top:1.5rem}
+#visitReasonText{box-sizing:border-box;width:100%;min-height:5.5rem;padding:1rem;border:1px solid var(--line);border-radius:1rem;font:inherit;resize:vertical;background:white;color:var(--ink)}
+#visitReasonText:focus-visible{outline:3px solid rgba(10,98,232,.25);border-color:var(--primary)}
+#visitReasonNotice{font-weight:600;color:#087a56}
+.visit-symptoms{min-width:0;margin:0;padding:0;border:0}
+.visit-symptoms legend{margin-bottom:.8rem;font-weight:600;font-size:1.05rem}
+.visit-symptoms small,#visitReasonForm label small{font-size:.8rem;font-weight:400;color:var(--muted)}
+.visit-symptom-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.65rem}
+.visit-symptom-grid button{min-height:3.4rem;padding:.7rem .8rem;border:2px solid var(--line);border-radius:.9rem;background:var(--tint);color:var(--navy);font:inherit;font-size:1rem;font-weight:600;cursor:pointer;overflow-wrap:anywhere}
+.visit-symptom-grid button[aria-pressed="true"]{border-color:var(--primary);background:var(--primary);color:white;box-shadow:0 3px 10px rgba(10,98,232,.18)}
+.visit-symptom-grid button:focus-visible{outline:3px solid rgba(10,98,232,.4);outline-offset:3px}
+@media(max-width:360px){.visit-symptom-grid{grid-template-columns:1fr}}
+.card-box .text-btn{padding:.45rem .7rem;min-width:0;border:0;background:transparent;color:var(--primary);font-size:.95rem;box-shadow:none}
+.card-box .text-btn:hover{transform:none;box-shadow:none;text-decoration:underline}
+.card-box .text-btn[aria-pressed="true"]{color:#475569}
+.card-photo{display:grid;justify-items:center;gap:.15rem;flex:0 0 4.5rem;margin:0 0 0 auto;color:var(--muted);font-size:.7rem;text-align:center}
+.card-photo img{display:block;width:4.25rem;height:5.25rem;object-fit:cover;border:1px solid var(--line);border-radius:.55rem;background:var(--tint)}
+.card-photo figcaption{line-height:1.2}
+
+/* ===== บังคับแนวจอด้วย ?layout=portrait|landscape (ไม่ระบุ = responsive อัตโนมัติ) ===== */
+html[data-layout="landscape"] .choices,
+html[data-layout="landscape"] .cols{grid-template-columns:1fr 1fr}
+html[data-layout="portrait"] .choices,
+html[data-layout="portrait"] .cols{grid-template-columns:1fr}
+html[data-layout="portrait"] header{flex-wrap:wrap}
+html[data-layout="portrait"] .notice{order:3;flex:1 1 100%;min-width:0;margin-left:0}
+html[data-layout="portrait"] .notice-copy span{white-space:normal}
+html[data-layout="portrait"] .actions{flex-direction:column-reverse}
+html[data-layout="portrait"] .actions .btn{width:100%}
+
+/* ===== ฟอร์มผู้ป่วยใหม่แบบสองขั้น เหมาะกับจอแนวตั้ง/ตู้สัมผัส ===== */
+.wizard-progress{text-align:center;margin:.25rem auto .6rem;color:var(--primary);font-weight:700;font-size:1.05rem}
+.wizard-panel{max-width:48rem;margin:.35rem auto 0}
+.wizard-actions{max-width:48rem;margin:1rem auto 0}
+.compact-address textarea{font-size:1.05rem;padding:.55rem .85rem;line-height:1.6;resize:vertical;min-height:5.4rem}
+.compact-address .hint{display:block;margin-top:.2rem}
+
+/* ===== ปุ่มและหน้าต่างตั้งค่าหน้าจอสำหรับเจ้าหน้าที่ ===== */
+#home{position:relative;padding-top:3.5rem}
+.settings-open{position:absolute;top:0;right:0;display:flex;align-items:center;gap:.5rem;padding:.55rem .9rem;border:1px solid var(--line);border-radius:2rem;background:#fff;color:var(--primary);font:inherit;font-size:.95rem;font-weight:700;cursor:pointer;box-shadow:0 4px 12px rgba(14,36,71,.08)}
+.settings-open svg{width:1.2rem;height:1.2rem;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.settings-open:hover{background:var(--tint);border-color:var(--primary)}
+.settings-open:focus-visible,.layout-options input:focus-visible{outline:3px solid rgba(10,98,232,.35);outline-offset:3px}
+.settings-modal{text-align:left}
+.settings-modal h2,.settings-modal>.modal-message{text-align:center}
+.layout-options{display:grid;gap:.65rem;margin:1rem 0;padding:1rem;border:1px solid var(--line);border-radius:1rem}
+.layout-options legend{padding:0 .4rem;font-weight:700;color:var(--navy)}
+.layout-options label{display:flex;align-items:center;gap:.65rem;margin:0;padding:.65rem .8rem;border-radius:.7rem;background:var(--tint);cursor:pointer}
+.layout-options input{width:1.15rem;height:1.15rem;margin:0;accent-color:var(--primary)}
+.settings-note{color:var(--muted);font-size:.85rem;text-align:center}
+@media (max-width:600px){
+  #home{padding-top:3.6rem}
+  .settings-open{top:.15rem;font-size:.85rem}
+}
+
+/* ===== ต้นแบบคัดกรองอาการก่อนจัดเส้นทางบริการ ===== */
+.triage-intro{max-width:38rem;margin:-.5rem auto 1rem;text-align:center;color:var(--muted);line-height:1.6}
+.triage-panel{max-width:42rem}
+.triage-progress{margin:.1rem 0 .45rem;color:var(--primary);font-size:.9rem;font-weight:700}
+.triage-question{margin-bottom:.9rem;color:var(--navy);font-family:'Prompt','Noto Sans Thai',sans-serif;font-size:1.3rem;line-height:1.45}
+.triage-select-label{display:block;margin:.8rem 0 .4rem;color:var(--navy);font-weight:700}
+.triage-select{width:100%;min-height:3.7rem;padding:.75rem 2.6rem .75rem 1rem;border:2px solid var(--line);border-radius:1rem;background:#fff;color:var(--navy);font:inherit;font-size:1.05rem;font-weight:600;cursor:pointer}
+.triage-select:focus-visible{border-color:var(--primary);outline:3px solid rgba(10,98,232,.18)}
+.triage-select:invalid{color:var(--muted)}
+.triage-safety{margin-top:1rem;padding:1rem;border:1px solid #fca5a5;border-radius:.8rem;background:#fff1f2;color:#b91c1c;font-weight:700;line-height:1.6}
+.triage-result{margin-top:1rem;padding:1rem;border:1px solid #86efac;border-radius:.8rem;background:#f0fdf4;color:#087a56;font-weight:700;line-height:1.7}
+.triage-actions{margin-top:1.25rem}
+.triage-disclaimer{margin-top:1rem;color:var(--muted);font-size:.8rem;line-height:1.55}
+@media (max-width:600px){.triage-actions{flex-direction:column-reverse}.triage-actions .btn{width:100%}.triage-select{min-height:4rem;font-size:1rem}}
+

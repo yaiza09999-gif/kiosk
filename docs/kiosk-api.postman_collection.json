@@ -1,0 +1,34 @@
+{
+  "info": { "name": "MediQueue Kiosk API v1", "description": "Set apiKey from the private kiosk credential file. Use synthetic data when testing; booking and check-in change appointment state.", "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json" },
+  "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{apiKey}}", "type": "string" }] },
+  "variable": [
+    { "key": "baseUrl", "value": "https://172.16.1.129:8443/api/kiosk/v1" },
+    { "key": "kioskId", "value": "kiosk-01" },
+    { "key": "apiKey", "value": "" },
+    { "key": "departmentCode", "value": "MED" },
+    { "key": "appointmentDate", "value": "YYYY-MM-DD" },
+    { "key": "appointmentTime", "value": "09:00" },
+    { "key": "nationalId", "value": "0123456789016" },
+    { "key": "appointmentId", "value": "123" },
+    { "key": "latitude", "value": "0" },
+    { "key": "longitude", "value": "0" }
+  ],
+  "item": [
+    { "name": "1. Device status", "request": { "method": "GET", "header": [{ "key": "X-Kiosk-Id", "value": "{{kioskId}}" }], "url": "{{baseUrl}}/status" } },
+    { "name": "2. Departments", "request": { "method": "GET", "header": [{ "key": "X-Kiosk-Id", "value": "{{kioskId}}" }], "url": "{{baseUrl}}/departments" } },
+    { "name": "3. Available slots", "request": { "method": "GET", "header": [{ "key": "X-Kiosk-Id", "value": "{{kioskId}}" }], "url": "{{baseUrl}}/availability?departmentCode={{departmentCode}}&date={{appointmentDate}}" } },
+    { "name": "Current queue", "request": { "method": "GET", "header": [{ "key": "X-Kiosk-Id", "value": "{{kioskId}}" }], "url": "{{baseUrl}}/queue?departmentCode={{departmentCode}}" } },
+    { "name": "4. Book appointment (writes data)", "request": {
+      "method": "POST", "header": [{ "key": "X-Kiosk-Id", "value": "{{kioskId}}" }, { "key": "Content-Type", "value": "application/json" }], "url": "{{baseUrl}}/appointments",
+      "body": { "mode": "raw", "raw": "{\n  \"departmentCode\": \"{{departmentCode}}\",\n  \"date\": \"{{appointmentDate}}\",\n  \"time\": \"{{appointmentTime}}\",\n  \"patientName\": \"Synthetic kiosk test\",\n  \"nationalId\": \"{{nationalId}}\",\n  \"symptoms\": \"Synthetic test\"\n}", "options": { "raw": { "language": "json" } } }
+    } },
+    { "name": "5. Look up today's appointments", "request": {
+      "method": "POST", "header": [{ "key": "X-Kiosk-Id", "value": "{{kioskId}}" }, { "key": "Content-Type", "value": "application/json" }], "url": "{{baseUrl}}/appointments/lookup",
+      "body": { "mode": "raw", "raw": "{\"nationalId\":\"{{nationalId}}\"}", "options": { "raw": { "language": "json" } } }
+    } },
+    { "name": "6. Check in (writes data)", "request": {
+      "method": "POST", "header": [{ "key": "X-Kiosk-Id", "value": "{{kioskId}}" }, { "key": "Content-Type", "value": "application/json" }], "url": "{{baseUrl}}/check-ins",
+      "body": { "mode": "raw", "raw": "{\n  \"nationalId\": \"{{nationalId}}\",\n  \"appointmentId\": {{appointmentId}},\n  \"latitude\": {{latitude}},\n  \"longitude\": {{longitude}},\n  \"accuracy\": 5\n}", "options": { "raw": { "language": "json" } } }
+    } }
+  ]
+}

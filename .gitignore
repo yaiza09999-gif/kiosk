@@ -1,0 +1,11 @@
+outputs/
+node_modules/
+api/.env
+*.log
+.local/
+kiosk/.venv/
+kiosk/**/__pycache__/
+kiosk/*credentials*.json
+kiosk/gateway-config.json
+mobile-setup/*.cer
+mobile-setup/connection.txt

@@ -1,0 +1,6 @@
+{
+  "baseUrl": "https://SERVER-IP:8443/api/kiosk/v1",
+  "credentialsFile": "C:/MediQueue-private/kiosk-01.json",
+  "caFile": "C:/MediQueue-private/mediqueue-root.pem",
+  "port": 5500
+}

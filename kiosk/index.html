@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ลงทะเบียนผู้ป่วย | โรงพยาบาลจัตุรัส</title>
+<link rel="icon" type="image/png" href="assets/ctr-moph.png">
+<meta name="theme-color" content="#102c4c">
+<link rel="stylesheet" href="style.css?v=20261204-formal-navy">
+</head>
+<body>
+<header>
+  <div class="logo"><img src="assets/ctr-moph.png" width="80" height="80" alt="ตรากระทรวงสาธารณสุข โรงพยาบาลจัตุรัส"></div>
+  <div class="name"><b>โรงพยาบาลจัตุรัส</b><small>Chatturat Hospital · จังหวัดชัยภูมิ</small></div>
+  <div class="notice" role="status" aria-live="polite">
+    <div class="notice-ring" aria-hidden="true">
+      <svg viewBox="0 0 72 72">
+        <circle class="ring-track" cx="36" cy="36" r="28"/>
+        <circle class="ring-progress" id="noticeProgress" cx="36" cy="36" r="28"/>
+      </svg>
+      <strong id="noticeMinutes">—</strong>
+    </div>
+    <div class="notice-copy">
+      <b id="noticeState">ตามเวลานัด</b>
+      <span id="noticetxt">แจ้งมาถึงตามวันและเวลานัด</span>
+    </div>
+  </div>
+</header>
+
+<main>
+  <!-- 1) เลือกประเภท -->
+  <section id="home" class="screen active">
+    <button type="button" class="settings-open" id="settingsOpen" aria-haspopup="dialog" aria-controls="settingsModal">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1-1.6 2.8-.2-.1a1.7 1.7 0 0 0-1.8.2l-.2.1h-3.2l-.1-.2a1.7 1.7 0 0 0-1.6-1.1 1.7 1.7 0 0 0-1.2.5l-.2.1-2.8-1.6.1-.2A1.7 1.7 0 0 0 7 15.7l-.1-.2v-3.2l.2-.1a1.7 1.7 0 0 0 .8-1.5 1.7 1.7 0 0 0-.5-1.2l-.1-.2 1.6-2.8.2.1a1.7 1.7 0 0 0 1.8-.2l.2-.1h3.2l.1.2a1.7 1.7 0 0 0 1.6 1.1 1.7 1.7 0 0 0 1.2-.5l.2-.1 2.8 1.6-.1.2a1.7 1.7 0 0 0 .2 1.8l.1.2v3.2z"/></svg>
+      ตั้งค่าหน้าจอ
+    </button>
+    <div class="eyebrow">ยินดีต้อนรับ</div>
+    <div class="home-insert-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20M6 15h4M16 2v6m-3-3 3 3 3-3"/></svg></div>
+    <h1>กรุณาเสียบบัตรประชาชน</h1>
+    <p class="home-card-instruction">เสียบบัตรที่เครื่องอ่าน ระบบจะตรวจประวัติและการจองคิวให้ท่าน</p>
+    <div class="card-box home-reader" data-card hidden>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20M6 15h4"/></svg>
+      <div class="card-status" data-card-status role="status" aria-live="polite">กรุณาเสียบบัตรประชาชนที่เครื่องอ่านบัตร</div>
+    </div>
+    <p class="home-route-hint">มีประวัติและมีนัด → ตรวจสอบข้อมูลแล้วกดยืนยัน<br>ยังไม่เคยมีประวัติ → ลงทะเบียนใหม่</p>
+    <button type="button" class="btn ghost" id="homeManualLookup" data-go="old">ไม่มีบัตรหรือเครื่องอ่านไม่พร้อม · กรอกเลขบัตรแทน</button>
+    <p class="hint">ข้อมูลทะเบียน MediQueue สำหรับระบบคิว ไม่ใช่การออก HN โรงพยาบาล</p>
+  </section>
+
+  <!-- 2) ผู้ป่วยใหม่ -->
+  <section id="new" class="screen">
+    <h2>ลงทะเบียนผู้ป่วยใหม่</h2>
+    <div class="card-box" data-card hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20M6 15h4"/></svg>
+      <div class="card-status" data-card-status role="status" aria-live="polite">เสียบบัตรประชาชนที่เครื่องอ่านบัตร ข้อมูลจะขึ้นให้เอง</div>
+      <button type="button" class="btn text-btn" id="manualEntryToggle" aria-pressed="false">กรอกข้อมูลด้วยตนเอง</button>
+      <figure class="card-photo" data-card-photo hidden>
+        <img data-card-photo-img alt="รูปถ่ายจากชิปบัตรประชาชน">
+        <figcaption>รูปถ่ายผู้ถือบัตรประชาชน</figcaption>
+      </figure>
+    </div>
+    <form id="f" autocomplete="off" novalidate>
+      <div class="form-progress" id="formProgress" role="status" aria-live="polite">กรอกแล้ว 0 จาก 9 ช่อง</div>
+      <section class="wizard-step" id="personalStep" aria-labelledby="personalTitle">
+        <div class="panel wizard-panel">
+          <h3 class="ptitle" id="personalTitle"><b>1</b>ข้อมูลของท่าน</h3>
+          <label>ชื่อ<input name="first" maxlength="80" data-validate data-manual-required></label>
+          <label>นามสกุล<input name="last" maxlength="80" data-validate data-manual-required></label>
+          <label>เลขบัตรประชาชน 13 หลัก<input name="citizenId" data-validate data-manual-required inputmode="numeric" maxlength="13" pattern="[0-9]{13}" placeholder="เลข 13 หลัก" autocomplete="off"></label>
+          <label class="compact-address">ที่อยู่ตามบัตรประชาชน<textarea name="addressDetail" rows="3" maxlength="300" data-validate data-manual-required autocomplete="street-address" placeholder="บ้านเลขที่ หมู่บ้าน ซอย ถนน ตำบล อำเภอ จังหวัด"></textarea><small class="hint">ระบบเติมจากบัตรให้อัตโนมัติ ตรวจสอบครั้งเดียว และแก้ไขเฉพาะส่วนที่ไม่ครบ</small></label>
+          <input type="hidden" name="house"><input type="hidden" name="village">
+          <label>จังหวัด<select id="p" name="province" data-validate data-manual-required></select></label>
+          <label>อำเภอ<select id="a" name="amphoe" data-validate data-manual-required></select></label>
+          <label>ตำบล<select id="t" name="tambon" data-validate data-manual-required></select></label>
+          <label>รหัสไปรษณีย์<select id="z" name="zip" data-validate data-manual-required></select></label>
+          <p id="dbmsg" class="hint"></p>
+        </div>
+        <div class="actions wizard-actions">
+          <button type="button" class="btn ghost" data-go="home">← ย้อนกลับ</button>
+          <button type="submit" class="btn">ยืนยันข้อมูล</button>
+        </div>
+      </section>
+    </form>
+  </section>
+
+  <!-- 3) ผู้ป่วยเก่า -->
+  <section id="old" class="screen">
+    <h2>เช็กอิน / แจ้งมาถึงที่ตู้</h2>
+    <div class="card-box" data-card hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20M6 15h4"/></svg>
+      <div class="card-status" data-card-status role="status" aria-live="polite">เสียบบัตรประชาชนที่เครื่องอ่านบัตร ไม่ต้องพิมพ์เบอร์</div>
+      <figure class="card-photo" data-card-photo hidden>
+        <img data-card-photo-img alt="รูปถ่ายจากชิปบัตรประชาชน">
+        <figcaption>รูปถ่ายผู้ถือบัตรประชาชน</figcaption>
+      </figure>
+    </div>
+    <form id="g" class="narrow panel" novalidate>
+      <label>เลขบัตรประชาชนที่ใช้จองคิว<input id="ph" type="text" inputmode="numeric" maxlength="13" pattern="[0-9]{13}" placeholder="เลขบัตรประชาชน 13 หลัก" required></label>
+      <p class="hint">ใช้บัตรประชาชนหรือเลขบัตร ไม่ค้นหาด้วยเบอร์โทรที่อาจใช้ร่วมกันในครอบครัว</p>
+      <div class="actions">
+        <button type="button" class="btn ghost" data-go="home">← ย้อนกลับ</button>
+        <button type="submit" class="btn">ค้นหา</button>
+      </div>
+    </form>
+    <div id="found" class="panel narrow" hidden>
+      <p class="muted">พบข้อมูลของ</p>
+      <h3 id="fname" class="big-name"></h3>
+      <h4 class="booking-summary-heading">ข้อมูลการจอง</h4>
+      <p id="foundBookingNotice" class="hint" role="status"></p>
+      <div id="foundBookings" class="booking-summary-list" role="list" aria-label="นัดหมายตั้งแต่วันนี้"></div>
+      <p class="hint">ตรวจสอบชื่อและนัดหมายก่อนกดยืนยัน การค้นหายังไม่ใช่การเช็กอิน</p>
+      <div class="actions">
+        <button class="btn ghost" id="no">ไม่ใช่ท่าน</button>
+        <button class="btn" id="yes">ใช่ ยืนยันตัวตน</button>
+      </div>
+    </div>
+  </section>
+
+  <section id="appointments" class="screen">
+    <h2>นัดหมายของวันนี้</h2>
+    <div class="panel narrow">
+      <p>เลือกนัดหมายที่ต้องการแจ้งมาถึง ระบบจะตรวจสิทธิ์ตู้และเวลานัดก่อนยืนยัน</p>
+      <div id="appointmentList"></div>
+      <div class="actions">
+        <button type="button" class="btn ghost" data-go="home">กลับหน้าแรก</button>
+        <button type="button" class="btn" id="confirmAppointments">ยืนยัน</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 5) คัดกรองอาการทีละข้อเพื่อแนะนำจุดบริการเบื้องต้น -->
+  <section id="visitReason" class="screen" aria-labelledby="visitReasonHeading">
+    <h2 id="visitReasonHeading">วันนี้มารับบริการเรื่องอะไร</h2>
+    <div class="panel narrow">
+      <p id="visitReasonNotice"></p>
+      <p>ไม่พบนัดหมายของวันนี้ กรุณาบอกเหตุผลที่มาโรงพยาบาลหรืออาการ เพื่อให้เจ้าหน้าที่ช่วยจัดบริการที่เหมาะสม</p>
+      <form id="visitReasonForm">
+        <fieldset class="visit-symptoms" id="visitSymptomChoices">
+          <legend>มาด้วยเรื่องอะไร / มีอาการอะไร <small>เลือกได้หลายข้อ</small></legend>
+          <div class="visit-symptom-grid">
+            <button type="button" data-visit-symptom="มีไข้" aria-pressed="false">มีไข้</button>
+            <button type="button" data-visit-symptom="ไอ / มีน้ำมูก" aria-pressed="false">ไอ / มีน้ำมูก</button>
+            <button type="button" data-visit-symptom="เจ็บคอ" aria-pressed="false">เจ็บคอ</button>
+            <button type="button" data-visit-symptom="ปวดศีรษะ" aria-pressed="false">ปวดศีรษะ</button>
+            <button type="button" data-visit-symptom="เวียนศีรษะ" aria-pressed="false">เวียนศีรษะ</button>
+            <button type="button" data-visit-symptom="ปวดท้อง / ท้องเสีย" aria-pressed="false">ปวดท้อง / ท้องเสีย</button>
+            <button type="button" data-visit-symptom="ปวดกล้ามเนื้อ / ข้อ" aria-pressed="false">ปวดกล้ามเนื้อ / ข้อ</button>
+            <button type="button" data-visit-symptom="ผื่น / คัน" aria-pressed="false">ผื่น / คัน</button>
+            <button type="button" data-visit-symptom="ติดตามอาการเดิม" aria-pressed="false">ติดตามอาการเดิม</button>
+            <button type="button" data-visit-symptom="ปรึกษาเรื่องสุขภาพ / ยา" aria-pressed="false">ปรึกษาเรื่องสุขภาพ / ยา</button>
+            <button type="button" data-visit-symptom="other" aria-pressed="false">อื่น ๆ</button>
+          </div>
+        </fieldset>
+        <label for="visitReasonText">รายละเอียดเพิ่มเติม <small>(ไม่บังคับ ยกเว้นเลือก “อื่น ๆ”)</small></label>
+        <textarea id="visitReasonText" name="reason" rows="2" maxlength="500" placeholder="ระบุเพิ่มเติม เช่น เป็นมานานเท่าไร หรือเรื่องอื่นที่ต้องการแจ้ง"></textarea>
+        <p class="hint">ไม่เกิน 500 ตัวอักษร ข้อมูลนี้ไม่ใช่การวินิจฉัยโรค และยังไม่ออกเลขคิว หากต้องการความช่วยเหลือเร่งด่วนให้แจ้งเจ้าหน้าที่ทันที</p>
+        <div class="actions"><button type="button" class="btn ghost" data-go="home">กลับหน้าแรก</button><button type="submit" class="btn">บันทึกและส่งให้เจ้าหน้าที่</button></div>
+      </form>
+    </div>
+  </section>
+
+  <section id="triage" class="screen" aria-labelledby="triageTitle">
+    <h2 id="triageTitle">คัดกรองอาการเบื้องต้น</h2>
+    <p class="triage-intro">เลือกคำตอบจากรายการทีละข้อ ระบบจะสรุปแผนกที่แนะนำและให้จองคิวของแผนกนั้น โดยไม่ต้องเลือกแผนกเอง</p>
+    <div class="panel narrow triage-panel">
+      <div class="triage-progress" id="triageProgress" aria-live="polite">คำถามคัดกรอง</div>
+      <h3 class="triage-question" id="triageQuestion">ขณะนี้มีอาการเหล่านี้หรือไม่?</h3>
+      <p class="triage-safety" id="triageSafety" role="status" aria-live="polite" hidden></p>
+      <label class="triage-select-label" for="triageSelect">เลือกคำตอบ</label>
+      <select id="triageSelect" class="triage-select" aria-labelledby="triageQuestion">
+        <option value="">— กรุณาเลือก —</option>
+      </select>
+      <div id="triageResult" class="triage-result" role="status" aria-live="polite" hidden></div>
+      <label id="slotPanel" hidden>ช่วงเวลาว่างวันนี้<select id="bookingSlot"><option value="">กรุณาเลือกเวลา</option></select></label>
+      <div class="actions triage-actions">
+        <button type="button" class="btn ghost" id="triageBack" hidden>ย้อนกลับ</button>
+        <button type="button" class="btn" id="triageContinue" hidden>ถัดไป</button>
+      </div>
+      <p class="triage-disclaimer">การคัดกรองนี้เป็นต้นแบบ ไม่ใช่การวินิจฉัยโรค โหมดทดสอบจะแสดงคิวจำลองเท่านั้น หากอาการเปลี่ยนแปลงหรือไม่แน่ใจ โปรดแจ้งเจ้าหน้าที่</p>
+    </div>
+  </section>
+
+  <!-- 4) เสร็จสิ้น -->
+  <section id="done" class="screen">
+    <div class="panel narrow center">
+      <div class="tick"><svg viewBox="0 0 24 24" style="stroke-width:3"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>
+      <h2 id="dtitle"></h2>
+      <div id="dbody"></div>
+      <button class="btn" data-go="home">กลับหน้าแรก</button>
+    </div>
+  </section>
+</main>
+<div class="modal-backdrop" id="late" role="alertdialog" aria-modal="true" hidden>
+  <div class="modal">
+    <div class="tick warn"><svg viewBox="0 0 24 24" style="stroke-width:3"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></div>
+    <h2>เลยเวลานัดแล้ว</h2>
+    <p id="latemsg"></p>
+    <p>กรุณาติดต่อเจ้าหน้าที่ที่เคาน์เตอร์ เพื่อจองคิวใหม่</p>
+    <button class="btn" id="lateok">รับทราบ</button>
+  </div>
+</div>
+<div class="modal-backdrop" id="idle" role="alertdialog" aria-modal="true" hidden>
+  <div class="modal">
+    <h2>ท่านยังอยู่หรือไม่?</h2>
+    <p>ระบบจะล้างข้อมูลและกลับหน้าแรกใน <b id="count">10</b> วินาที</p>
+    <p>แตะที่หน้าจอเพื่อใช้งานต่อ</p>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="dup" role="alertdialog" aria-modal="true" hidden>
+  <div class="modal">
+    <h2>พบข้อมูลที่ตรงกันในระบบ</h2>
+    <p id="dupmsg"></p>
+    <p>ท่านเคยมีประวัติที่โรงพยาบาลนี้ใช่หรือไม่?</p>
+    <div class="actions">
+      <button class="btn ghost" id="dupno">ไม่ใช่ ฉันเป็นผู้ป่วยใหม่</button>
+      <button class="btn" id="dupyes">ใช่ ฉันเคยมีประวัติ</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="msg" role="alertdialog" aria-modal="true" hidden>
+  <div class="modal">
+    <h2 id="msgtitle"></h2>
+    <p id="msgtext"></p>
+    <div class="actions"><button class="btn" id="msgok">รับทราบ</button></div>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="settingsModal" role="dialog" aria-modal="true" aria-labelledby="settingsTitle" hidden>
+  <div class="modal settings-modal">
+    <h2 id="settingsTitle">ตั้งค่าหน้าจอ</h2>
+    <p class="modal-message">เลือกการจัดวางให้เหมาะกับจอของตู้เครื่องนี้</p>
+    <fieldset class="layout-options">
+      <legend>แนวหน้าจอ</legend>
+      <label><input type="radio" name="layoutChoice" value="auto"> อัตโนมัติตามขนาดจอ</label>
+      <label><input type="radio" name="layoutChoice" value="portrait"> แนวตั้ง</label>
+      <label><input type="radio" name="layoutChoice" value="landscape"> แนวนอน</label>
+    </fieldset>
+    <p class="settings-note">ค่าจะถูกจำไว้ในเครื่องนี้จนกว่าจะเปลี่ยนอีกครั้ง</p>
+    <div class="actions modal-actions">
+      <button type="button" class="btn ghost" id="settingsCancel">ยกเลิก</button>
+      <button type="button" class="btn" id="settingsSave">บันทึกการตั้งค่า</button>
+    </div>
+  </div>
+</div>
+
+<script src="api-config.js?v=20261130-live-only"></script>
+<script src="api-client.js?v=20261201-visit-reason"></script>
+<script src="app.js?v=20261204-review-fixes"></script>
+</body>
+</html>

@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="th" class="admin-page">
+
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <meta name="theme-color" content="#102c4c"><link rel="icon" href="../assets/ctr-moph.png">
+    <title>ระบบเจ้าหน้าที่ — โรงพยาบาลจัตุรัส</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link
+        href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&family=Manrope:wght@600;700&display=swap"
+        rel="stylesheet">
+    <link rel="stylesheet" href="../styles.css?v=10">
+    <link rel="stylesheet" href="../theme.css?v=5-formal-navy">
+</head>
+
+<body>
+    <section class="login-view" id="loginView">
+        <div class="login-brand"><span><img class="hospital-logo" width="80" height="80" src="../assets/ctr-moph.png" alt="โลโก้โรงพยาบาลจัตุรัส"></span><strong>โรงพยาบาลจัตุรัส</strong><small>MediQueue · ระบบสำหรับเจ้าหน้าที่</small><div class="login-intro"><h2>จัดการคิวผู้ป่วย<br>อย่างเป็นระบบ</h2><p>ตรวจสอบนัดหมาย เรียกคิวแต่ละแผนก และดูแลการให้บริการได้จากที่เดียว</p></div></div>
+        <form id="loginForm" class="login-card">
+            <p class="overline">สำหรับเจ้าหน้าที่ผู้ได้รับอนุญาต</p>
+            <h1>เข้าสู่ระบบเจ้าหน้าที่</h1>
+            <p>โปรดระบุชื่อผู้ใช้และรหัสผ่านเพื่อเข้าสู่ระบบ</p><label>ชื่อผู้ใช้<input id="username" type="text"
+                    autocomplete="username" required autofocus></label><label>รหัสผ่าน<input id="password"
+                    type="password" autocomplete="current-password" required></label><button>เข้าสู่ระบบ
+                <span>→</span></button>
+            <p class="error" id="loginError"></p>
+            <a class="login-back" href="../index.html">← กลับหน้าจองคิวสำหรับผู้ป่วย</a>
+        </form>
+    </section>
+    <div class="admin-shell" id="adminShell" hidden>
+        <aside><a class="logo" href="../index.html"><span><img class="hospital-logo" width="80" height="80" src="../assets/ctr-moph.png" alt="โลโก้โรงพยาบาลจัตุรัส"></span><strong>รพ.จัตุรัส</strong></a>
+            <nav><button class="active">▦ <span>ภาพรวม</span></button><button id="focusAppointments">◫
+                    <span>รายการนัดหมาย</span></button><a href="../display.html" id="queueDisplayLink" target="_blank">▣
+                    <span>หน้าจอแสดงคิว</span></a><a href="staff.html" id="staffManagementLink" hidden>♙
+                    <span>จัดการเจ้าหน้าที่</span></a><a href="settings.html" id="systemSettingsLink" hidden>⚙
+                    <span>ตั้งค่าระบบ</span></a><a href="../index.html">↗ <span>หน้าจองคิว</span></a></nav>
+            <div class="staff"><b id="staffRoleBadge">AD</b><span id="staffRoleLabel">ผู้ดูแลระบบ</span><button
+                    id="logout" title="ออกจากระบบ" aria-label="ออกจากระบบ">ออก</button></div>
+        </aside>
+        <main>
+            <header>
+                <div>
+                    <p>ระบบบริหารจัดการคิว</p>
+                    <h1 id="dashboardHeading">ภาพรวมทุกแผนก</h1>
+                    <p class="queue-scope-hint" id="queueScopeHint">เลือกแผนกเพื่อดูและเรียกคิวของแผนกนั้น</p>
+                </div>
+                <div class="header-actions"><label class="queue-department-label">แผนก<select id="departmentFilter">
+                            <option value="">ทุกแผนก (ภาพรวม)</option>
+                        </select></label><label>วันที่<input id="dashboardDate" type="date"></label><button
+                        id="callNextQueue" type="button" disabled>🔊 เรียกคิวถัดไป</button><button id="testVoice"
+                        type="button">ทดสอบเสียง</button><button id="refresh">↻ รีเฟรช</button></div>
+            </header>
+            <section class="stats">
+                <article><span>คิวทั้งหมด</span><strong id="statTotal">—</strong><small>รายการในวันนี้</small></article>
+                <article><span>รอมาโรงพยาบาล</span><strong id="statConfirmed">—</strong><small>ยังไม่เช็กอิน</small>
+                </article>
+                <article class="mint"><span>กำลังรอตรวจ</span><strong id="statCheckedIn">—</strong><small
+                        id="examiningCount">กำลังตรวจ 0 ราย</small></article>
+                <article class="coral"><span>เสร็จสิ้น</span><strong
+                        id="statCompleted">—</strong><small>รับบริการแล้ว</small></article>
+            </section>
+            <section class="content-grid">
+                <div class="panel">
+                    <div class="panel-head">
+                        <div>
+                            <p>จำนวนคิว</p>
+                            <h2>แยกตามแผนก</h2>
+                        </div>
+                    </div>
+                    <div id="departmentBars" class="bars"></div>
+                </div>
+                <div class="panel quick">
+                    <p>ทางลัด</p>
+                    <h2>จัดการคิวอย่างรวดเร็ว</h2><button
+                        data-quick-status="confirmed"><i>01</i><span><strong>ดูคิวที่กำลังรอ</strong><small>ผู้ป่วยที่ยังไม่เช็กอิน</small></span><b>→</b></button><button
+                        data-quick-status="checked_in"><i>02</i><span><strong>เรียกคิวถัดไป</strong><small>ผู้ป่วยที่เช็กอินแล้ว</small></span><b>→</b></button>
+                </div>
+            </section>
+            <section class="panel appointments" id="newRegistrationsSection" hidden>
+                <div class="panel-head"><div><p>ทะเบียนจากตู้</p><h2>ผู้ป่วยจากตู้รอจัดคิว</h2></div><span id="newRegistrationCount">0 รายการ</span></div>
+                <p class="queue-scope-hint">ผู้ลงทะเบียนใหม่และผู้มีประวัติที่แจ้งเหตุผลมารับบริการโดยไม่มีนัดในวันที่เลือก เจ้าหน้าที่ตรวจอาการที่ผู้ป่วยแจ้ง แล้วเลือกแผนกเพื่อออกคิวรอตรวจของวันนี้ ข้อมูลนี้ไม่ใช่ HN โรงพยาบาล · อัปเดตทุก 10 วินาที</p>
+                <div class="table-wrap"><table><thead><tr><th>ผู้ป่วย</th><th>ลงทะเบียนเมื่อ</th><th>สถานะ</th><th>การรับบริการ</th></tr></thead><tbody id="newRegistrationRows"></tbody></table></div>
+                <div class="pagination"><button id="newRegistrationPrev" type="button" disabled>← ก่อนหน้า</button><span id="newRegistrationPageInfo" role="status">หน้า 1 / 1</span><button id="newRegistrationNext" type="button" disabled>ถัดไป →</button></div>
+            </section>
+            <section class="panel appointments" id="appointmentsSection">
+                <div class="panel-head">
+                    <div>
+                        <p>รายการนัดหมาย</p>
+                        <h2 id="queueHeading">คิวผู้ป่วยทุกแผนก</h2>
+                    </div><span id="resultCount">0 รายการ</span>
+                </div>
+                <form class="filters" id="filters"><input id="search"
+                        placeholder="ค้นหาชื่อ เบอร์โทร หรือเลขคิว"><select id="statusFilter">
+                        <option value="">ทุกสถานะ</option>
+                        <option value="confirmed">รอมาโรงพยาบาล</option>
+                        <option value="checked_in">กำลังรอตรวจ</option>
+                        <option value="in_exam">กำลังตรวจ</option>
+                        <option value="completed">เสร็จสิ้น</option>
+                        <option value="cancelled">ยกเลิก</option>
+                    </select><button>ค้นหา</button></form>
+                <div class="table-wrap">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>คิว</th>
+                                <th>ผู้ป่วย</th>
+                                <th>แผนก</th>
+                                <th>วันและเวลา</th>
+                                <th>สถานะ</th>
+                                <th>จัดการ</th>
+                            </tr>
+                        </thead>
+                        <tbody id="appointmentRows"></tbody>
+                    </table>
+                </div>
+                <div class="pagination"><button id="prevPage">← ก่อนหน้า</button><span id="pageInfo">หน้า
+                        1</span><button id="nextPage">ถัดไป →</button></div>
+            </section>
+        </main>
+    </div>
+    <dialog id="patientIdentifierDialog" aria-labelledby="identifierDialogHeading"><button type="button"
+            class="close-identifier" aria-label="ปิดข้อมูลผู้ป่วย">×</button>
+        <h2 id="identifierDialogHeading">ข้อมูลระบุตัวผู้ป่วย</h2>
+        <p id="identifierPatientName"></p>
+        <p id="identifierDetailLabel"></p><output id="identifierDetailValue"></output>
+        <p class="identifier-access-note">สำหรับตรวจสอบข้อมูลผู้ป่วย การเปิดดูเลขเต็มจะบันทึกในประวัติการใช้งาน</p>
+    </dialog>
+    <dialog id="assignQueueDialog" aria-labelledby="assignQueueHeading">
+        <form id="assignQueueForm">
+            <h2 id="assignQueueHeading">จัดคิวผู้ป่วยใหม่</h2>
+            <p id="assignQueuePatient"></p>
+            <section class="assign-reason-box" aria-labelledby="assignReasonHeading">
+                <strong id="assignReasonHeading">อาการที่ผู้ป่วยแจ้ง</strong>
+                <p id="assignQueueReason"></p>
+                <small>ข้อมูลจากผู้ป่วย กรุณาประเมินก่อนเลือกแผนก</small>
+            </section>
+            <label>แผนก<select id="assignQueueDepartment" required></select></label>
+            <p id="assignQueueError" role="alert"></p>
+            <div class="queue-actions"><button id="assignQueueCancel" type="button">ยกเลิก</button><button id="assignQueueSubmit" type="submit">ยืนยันออกคิว</button></div>
+        </form>
+    </dialog>
+    <div class="toast" id="toast"></div>
+    <script src="../app.js?v=40"></script>
+</body>
+
+</html>

@@ -1,0 +1,160 @@
+import crypto from 'node:crypto';
+import express from 'express';
+import { requireKioskPermission } from './kiosk-auth.js';
+import { parsePatientIdentifier, identifierHash, encryptIdentifier, decryptIdentifier } from './patient-identifiers.js';
+
+const fail = (status, code, message) => Object.assign(new Error(message), { status, code });
+const seal = (type, value) => encryptIdentifier({ type, value: JSON.stringify(value) }).encrypted;
+const open = (type, value) => JSON.parse(decryptIdentifier(type, value));
+const required = (body, field, max = 120) => {
+  if (typeof body[field] !== 'string' || !body[field].trim() || body[field].trim().length > max || /[\x00-\x1f]/.test(body[field])) throw fail(400, 'INVALID_PROFILE', 'กรุณาตรวจข้อมูลลงทะเบียน');
+  return body[field].trim();
+};
+
+export function registrationProfile(body) {
+  const profile = {};
+  for (const [field, max] of Object.entries({ first: 80, last: 80, addressDetail: 300, province: 80, amphoe: 80, tambon: 80, zip: 5 })) profile[field] = required(body, field, max);
+  profile.phone = body.phone == null || body.phone === '' ? '' : required(body, 'phone', 10);
+  profile.citizenId = parsePatientIdentifier('national_id', required(body, 'citizenId', 30), { checkDigit: false }).value;
+  if ((profile.phone && !/^0\d{8,9}$/.test(profile.phone)) || !/^\d{5}$/.test(profile.zip)) throw fail(400, 'INVALID_PROFILE', 'เบอร์โทรหรือรหัสไปรษณีย์ไม่ถูกต้อง');
+  // Family/occupation fields and card photos are deliberately not persisted.
+  // Store only the identity/contact/address needed for this queue workflow.
+  return profile;
+}
+
+export function createRegistrationRouter({ pool, getBookingSettings, getSystemSettings, slotsFromSettings, bookingDateAllowed, bookAppointment, checkIn, departmentMap = {}, triageApproved = false }) {
+  const router = express.Router();
+  const safe = fn => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(error => {
+    console.error('Kiosk registration:', error.code || error.name);
+    if (!res.headersSent) res.status(error.status || (error.code === 'ER_NO_SUCH_TABLE' ? 503 : 500)).json({ code: error.status ? error.code : 'REGISTRATION_UNAVAILABLE', error: error.status ? error.message : 'ระบบลงทะเบียนยังไม่พร้อม กรุณาติดต่อเจ้าหน้าที่' });
+  });
+  const connected = fn => safe(async (req, res) => {
+    const db = await pool.getConnection();
+    let released = false;
+    const release = () => { if (!released) { released = true; db.release(); } };
+    try { return await fn(req, res, db, release); } finally { release(); }
+  });
+  const session = (req, id, hash) => seal('kiosk_session', { id, hash, device: req.kiosk.id, expires: Date.now() + 10 * 60000 });
+  const patient = (req, row) => {
+    const profile = open('kiosk_profile:' + row.id, row.profile_encrypted);
+    return { patientId: session(req, row.id, row.identifier_hash), name: `${profile.first} ${profile.last}`.trim(), hn: null };
+  };
+  const resolve = async (req, db) => {
+    let claims;
+    try { claims = open('kiosk_session', req.body?.patientId); } catch { throw fail(401, 'PATIENT_SESSION_INVALID', 'กรุณายืนยันตัวตนใหม่'); }
+    if (claims.device !== req.kiosk.id || !Number.isFinite(claims.expires) || claims.expires <= Date.now()) throw fail(401, 'PATIENT_SESSION_EXPIRED', 'กรุณายืนยันตัวตนใหม่');
+    const [row] = await db.query('SELECT * FROM kiosk_patients WHERE id=? AND identifier_hash=?', [claims.id, claims.hash]);
+    if (!row) throw fail(401, 'PATIENT_SESSION_INVALID', 'กรุณายืนยันตัวตนใหม่');
+    return { row, profile: open('kiosk_profile:' + row.id, row.profile_encrypted) };
+  };
+  const hashOf = value => {
+    if (typeof value !== 'string' || !/^\d{13}$/.test(value)) throw fail(400, 'NATIONAL_ID_REQUIRED', 'กรุณาเสียบบัตรหรือกรอกเลขบัตรประชาชน 13 หลัก เบอร์โทรอย่างเดียวไม่เพียงพอ');
+    return identifierHash(parsePatientIdentifier('national_id', value, { checkDigit: false }));
+  };
+  router.get('/config', requireKioskPermission('read'), connected(async (req, res, db) => {
+    const rows = await db.query('SELECT code,name FROM departments WHERE is_active=1');
+    res.json({ requiresBrowserLocation: !req.kiosk.trustedCheckin, triageApproved, departments: Object.entries(departmentMap).flatMap(([kioskCode, code]) => {
+      const department = rows.find(row => row.code === code);
+      return department ? [{ kioskCode, ...department }] : [];
+    }), identity: 'national_id', registrationSystem: 'MediQueue', issuesHospitalHn: false });
+  }));
+  router.post('/patients', requireKioskPermission('book'), connected(async (req, res, db) => {
+    const profile = registrationProfile(req.body || {}), hash = hashOf(profile.citizenId), id = crypto.randomUUID();
+    try {
+      await db.beginTransaction();
+      await db.query('INSERT INTO kiosk_patients (id,identifier_hash,profile_encrypted) VALUES (?,?,?)', [id, hash, seal('kiosk_profile:' + id, profile)]);
+      await db.query('INSERT INTO system_audit_logs (actor,action,target_type,target_id,details) VALUES (?,?,?,?,?)', [`kiosk:${req.kiosk.id}`, 'kiosk_registered', 'kiosk_patient', id, 'Local queue registration; not hospital HN']);
+      await db.commit();
+    } catch (error) {
+      await db.rollback();
+      if (error.code === 'ER_DUP_ENTRY') throw fail(409, 'PATIENT_EXISTS', 'เลขบัตรนี้มีประวัติแล้ว กรุณาใช้เมนูผู้ป่วยเก่า');
+      throw error;
+    }
+    res.status(201).json({ patientId: session(req, id, hash), reference: 'MQ-' + id, hn: null, registrationSystem: 'MediQueue' });
+  }));
+  router.post('/patients/duplicate-check', requireKioskPermission('book'), connected(async (req, res, db) => {
+    const [row] = await db.query('SELECT * FROM kiosk_patients WHERE identifier_hash=?', [hashOf(req.body?.citizenId)]);
+    res.json({ matches: row ? [{ patientId: session(req, row.id, row.identifier_hash), hn: null }] : [] });
+  }));
+  router.post('/patients/lookup', requireKioskPermission('checkin'), connected(async (req, res, db) => {
+    const hash = hashOf(req.body?.key);
+    let [row] = await db.query('SELECT * FROM kiosk_patients WHERE identifier_hash=?', [hash]);
+    // Existing web appointments can seed a minimal local registration on lookup.
+    // Never infer an ID from a shared phone number, or invent a hospital HN.
+    if (!row) {
+      const [appointment] = await db.query("SELECT patient_name,patient_identifier_encrypted,phone FROM appointments WHERE patient_identifier_type='national_id' AND patient_identifier_hash=? ORDER BY id DESC LIMIT 1", [hash]);
+      if (appointment) {
+        const id = crypto.randomUUID(), profile = { first: appointment.patient_name, last: '', phone: appointment.phone, citizenId: decryptIdentifier('national_id', appointment.patient_identifier_encrypted) };
+        await db.query('INSERT INTO kiosk_patients (id,identifier_hash,profile_encrypted) VALUES (?,?,?) ON DUPLICATE KEY UPDATE identifier_hash=VALUES(identifier_hash)', [id, hash, seal('kiosk_profile:' + id, profile)]);
+        [row] = await db.query('SELECT * FROM kiosk_patients WHERE identifier_hash=?', [hash]);
+      }
+    }
+    res.json({ patient: row ? patient(req, row) : null });
+  }));
+  router.post('/appointments/lookup', requireKioskPermission('checkin'), connected(async (req, res, db) => {
+    const scope = req.body?.scope ?? 'today';
+    if (!['today', 'upcoming'].includes(scope)) throw fail(400, 'INVALID_SCOPE', 'ช่วงเวลาค้นหานัดไม่ถูกต้อง');
+    const { row } = await resolve(req, db), settings = await getSystemSettings(db);
+    const rows = await db.query(`SELECT a.id appointmentId,a.queue_number queueNumber,a.status,d.name department,d.code departmentCode,
+      DATE_FORMAT(a.appointment_date,'%Y-%m-%d') date,TIME_FORMAT(a.appointment_time,'%H:%i') time,
+      (a.appointment_date=CURRENT_DATE) isToday,
+      TIMESTAMPDIFF(MINUTE,NOW(),TIMESTAMP(a.appointment_date,a.appointment_time)) minutesUntil
+      FROM appointments a JOIN departments d ON d.id=a.department_id WHERE a.patient_identifier_type='national_id' AND a.patient_identifier_hash=? AND a.appointment_date${scope === 'upcoming' ? '>=' : '='}CURRENT_DATE
+      AND (a.status IN ('confirmed','checked_in') OR (a.appointment_date=CURRENT_DATE AND a.status IN ('in_exam','completed')))
+      ORDER BY a.appointment_date,a.appointment_time,a.id LIMIT 50`, [row.identifier_hash]);
+    res.json({ rows: rows.map(row => ({ ...row, isToday: Boolean(row.isToday), canCheckIn: Boolean(row.isToday) && settings.checkinEnabled && (row.status === 'checked_in' || (row.status === 'confirmed' && Number(row.minutesUntil) <= settings.checkinEarlyMinutes)), alreadyCheckedIn: row.status === 'checked_in' })) });
+  }));
+  router.post('/visit-requests', requireKioskPermission('book'), connected(async (req, res, db) => {
+    const input = req.body?.reason;
+    if (typeof input !== 'string' || !input.trim() || input.trim().length > 500 || /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(input)) throw fail(400, 'INVALID_VISIT_REASON', 'กรุณาระบุเหตุผลที่มาโรงพยาบาลหรืออาการ ไม่เกิน 500 ตัวอักษร');
+    const reason = input.trim().replace(/\s+/g, ' '), { row } = await resolve(req, db);
+    try {
+      await db.beginTransaction();
+      await db.query('SELECT id FROM kiosk_patients WHERE id=? FOR UPDATE', [row.id]);
+      const [clock] = await db.query("SELECT DATE_FORMAT(CURRENT_DATE,'%Y-%m-%d') today");
+      const existing = await db.query("SELECT id FROM appointments WHERE patient_identifier_type='national_id' AND patient_identifier_hash=? AND appointment_date=? AND status<>'cancelled'", [row.identifier_hash, clock.today]);
+      if (existing.length) throw fail(409, 'APPOINTMENT_EXISTS', 'พบนัดหมายหรือคิวของวันนี้แล้ว กรุณากลับไปตรวจนัดหมาย หรือติดต่อเจ้าหน้าที่');
+      const [previous] = await db.query('SELECT id,appointment_id FROM kiosk_visit_requests WHERE patient_id=? AND visit_date=? FOR UPDATE', [row.id, clock.today]);
+      if (previous?.appointment_id) throw fail(409, 'VISIT_ALREADY_ASSIGNED', 'เจ้าหน้าที่จัดคิวรายการนี้แล้ว กรุณาติดต่อเจ้าหน้าที่');
+      const id = previous?.id || crypto.randomUUID();
+      const encrypted = seal('kiosk_visit:' + id, { reason });
+      if (previous) await db.query('UPDATE kiosk_visit_requests SET reason_encrypted=? WHERE id=?', [encrypted, id]);
+      else await db.query('INSERT INTO kiosk_visit_requests (id,patient_id,visit_date,reason_encrypted) VALUES (?,?,?,?)', [id, row.id, clock.today, encrypted]);
+      await db.query('INSERT INTO system_audit_logs (actor,action,target_type,target_id,details) VALUES (?,?,?,?,?)', [`kiosk:${req.kiosk.id}`, previous ? 'kiosk_visit_updated' : 'kiosk_visit_requested', 'kiosk_visit', id, 'Patient-reported reason; pending staff assignment']);
+      await db.commit(); res.set('Cache-Control','no-store').status(previous ? 200 : 201).json({ visitRequestId: id, status: 'waiting_for_staff', date: clock.today });
+    } catch (error) { await db.rollback(); throw error; }
+  }));
+  router.post('/availability', requireKioskPermission('book'), connected(async (req, res, db) => {
+    await resolve(req, db);
+    const code = departmentMap[req.body?.departmentCode];
+    if (!triageApproved || !code) throw fail(403, 'SERVICE_NOT_CONFIGURED', 'จุดบริการนี้ยังไม่เปิดรับจองผ่านตู้ กรุณาติดต่อเจ้าหน้าที่');
+    const [department] = await db.query('SELECT id,name,code FROM departments WHERE code=? AND is_active=1', [code]);
+    if (!department) throw fail(404, 'DEPARTMENT_UNAVAILABLE', 'แผนกยังไม่เปิดรับจอง');
+    const [clock] = await db.query("SELECT DATE_FORMAT(CURRENT_DATE,'%Y-%m-%d') today,TIME_FORMAT(CURTIME(),'%H:%i') time");
+    const settings = await getBookingSettings(db, department.id);
+    const rows = await db.query("SELECT TIME_FORMAT(appointment_time,'%H:%i') time,COUNT(*) booked FROM appointments WHERE department_id=? AND appointment_date=? AND status<>'cancelled' GROUP BY appointment_time", [department.id, clock.today]);
+    const counts = new Map(rows.map(row => [row.time, Number(row.booked)]));
+    const slots = settings.bookingEnabled && bookingDateAllowed(settings, clock.today, clock.today) ? slotsFromSettings(settings).filter(slot => slot.value >= clock.time).map(slot => ({ ...slot, available: Math.max(0, settings.slotCapacity - (counts.get(slot.value) || 0)) })) : [];
+    res.json({ department, date: clock.today, slots });
+  }));
+  router.post('/appointments', requireKioskPermission('book'), connected(async (req, res, db, release) => {
+    const { profile } = await resolve(req, db), body = req.body, code = departmentMap[body.departmentCode];
+    if (!triageApproved || !code) throw fail(403, 'SERVICE_NOT_CONFIGURED', 'จุดบริการนี้ยังไม่เปิดรับจองผ่านตู้');
+    const [department] = await db.query('SELECT name FROM departments WHERE code=? AND is_active=1', [code]);
+    if (!department) throw fail(404, 'DEPARTMENT_UNAVAILABLE', 'ไม่พบแผนกที่เปิดรับจอง');
+    const [clock] = await db.query("SELECT DATE_FORMAT(CURRENT_DATE,'%Y-%m-%d') today,TIME_FORMAT(CURTIME(),'%H:%i') time");
+    if (body.date !== clock.today || typeof body.time !== 'string' || body.time < clock.time) throw fail(400, 'INVALID_SCHEDULE', 'กรุณาเลือกเวลาว่างของวันนี้');
+    req.body = { department: department.name, date: body.date, time: body.time, patientName: `${profile.first} ${profile.last}`.trim(), phone: profile.phone, patientIdentifierType: 'national_id', patientIdentifier: profile.citizenId, symptoms: body.symptoms };
+    // Release before shared handlers acquire another connection (pool size is 5).
+    release();
+    return bookAppointment(req, res);
+  }));
+  router.post('/check-ins', requireKioskPermission('checkin'), connected(async (req, res, db, release) => {
+    const { profile } = await resolve(req, db), body = req.body;
+    if (!Number.isSafeInteger(body.appointmentId) || body.appointmentId < 1) throw fail(400, 'INVALID_CHECK_IN', 'กรุณาเลือกนัดหมาย');
+    req.body = { nationalId: profile.citizenId, appointmentId: body.appointmentId, latitude: body.latitude, longitude: body.longitude, accuracy: body.accuracy };
+    release();
+    return checkIn(req, res);
+  }));
+  return router;
+}

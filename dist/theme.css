@@ -1,0 +1,571 @@
+/* Shared white-and-navy visual system for all MediQueue journeys. */
+html:root {
+  --green: #1d4ed8;
+  --green-dark: #1e3a8a;
+  --green-soft: #e8f0fe;
+  --green-pale: #f2f6fd;
+  --surface: #ffffff;
+  --ink: #1c2b47;
+  --text: #1c2b47;
+  --muted: #5b6b84;
+  --line: #d9e1ef;
+  --navy: #132b4f;
+  --navy2: #0f2a5f;
+  --forest: #0f2a5f;
+  --gold: #c4a25d;
+  --coral: #2563eb;
+  --mint: #dbeafe;
+  --cream: #f1f5f9;
+  --paper: #ffffff;
+  --bg: #f2f4f8;
+  --accent: #1d4ed8;
+  --accent-light: #e8f0fe;
+  --focus: #2563eb;
+  color-scheme: light;
+  scroll-behavior: smooth;
+}
+
+html body { background: var(--bg); color: var(--ink); font-family: 'IBM Plex Sans Thai', Tahoma, sans-serif }
+html :is(button, input, select, textarea) { font-family: inherit; accent-color: var(--green) }
+html :is(button, a, input, select, textarea, summary):focus-visible { outline: 3px solid var(--focus) !important; outline-offset: 3px }
+html :is(input, select, textarea) { border-radius: 10px; color: var(--ink); background: #fff }
+html :is(button, a) { -webkit-tap-highlight-color: transparent }
+html :is(input, select, textarea):disabled { background: #f0f2f7; color: #64718a }
+html :is(dialog, .toast, .settings-toast) { border-radius: 16px }
+html dialog::backdrop { background: #0f2a5f80 }
+html :is(.toast, .settings-toast) { background: var(--green-dark); border: 0; box-shadow: 0 8px 30px #0f2a5f20; z-index: 20; max-width: calc(100vw - 32px) }
+html :is(.badge, .status-pill, .settings-state) { border-radius: 8px }
+html :is(.table-wrap, .settings-table-wrap) { border: 1px solid var(--line); border-radius: 12px; max-width: 100% }
+html:is(.admin-page, .staff-page, .system-settings-page) { font-size: 16px }
+
+/* Patient booking and check-in. */
+html.patient-page { font-size: 125% }
+html.patient-page .site-header { border-top: 0; border-bottom: 1px solid var(--line) }
+html.patient-page .header-inner { width: min(1200px, calc(100% - 64px)); padding: 1rem 0 }
+html.patient-page .brand-mark { border: 0; background: transparent; border-radius: 50%; width: 2.9rem; height: 2.9rem; object-fit: contain }
+html.patient-page .brand strong { color: var(--green-dark) }
+html.patient-page .help-link { padding: .4rem .85rem; background: var(--green-pale); border: 1px solid var(--line); border-radius: 12px }
+html.patient-page .help-link strong { text-decoration: none }
+html.patient-page .patient-tools { width: min(1200px, calc(100% - 64px)); margin: 1.2rem auto 0 }
+html.patient-page .service-nav { gap: .35rem; padding: .3rem; border: 1px solid var(--line); border-radius: 14px; background: #e8eef7 }
+html.patient-page .service-nav a { padding: .5rem 1.1rem; border: 0; text-decoration: none; color: var(--muted); min-height: 2.7rem }
+html.patient-page .service-nav [aria-current="page"] { background: #fff; color: var(--green-dark); box-shadow: 0 2px 6px #16294e0c }
+html.patient-page .patient-main { width: min(1200px, calc(100% - 64px)); max-width: none; margin: 1.8rem auto 3rem; display: grid; grid-template-columns: minmax(0, 1fr) 270px; gap: 0 30px; align-items: start }
+html.patient-page .page-heading { grid-column: 1 / -1; margin-bottom: 1.6rem }
+html.patient-page .page-heading h1 { color: var(--green-dark); font-size: clamp(1.8rem, 3.5vw, 2.5rem); letter-spacing: -.025em }
+html.patient-page .eyebrow { display: inline-flex; align-items: center; gap: .45rem; margin-bottom: .55rem; font-size: .8rem; color: var(--green) }
+html.patient-page .eyebrow::before { content: ''; width: 7px; height: 7px; background: var(--green); border-radius: 50% }
+html.patient-page #bookingFlow { grid-column: 1; grid-row: 2; min-width: 0 }
+html.patient-page .journey-guide { grid-column: 2; grid-row: 2; position: sticky; top: 24px; background: #e9effa; border: 1px solid #d7e0f2; border-radius: 20px; padding: 1.3rem 1.1rem; color: var(--green-dark) }
+html.patient-page .guide-mark { width: 44px; height: 44px; border: 1px solid #bccdea; border-radius: 12px; background: #f7faff; display: grid; place-items: center; font-size: 1.3rem; margin-bottom: 1rem }
+html.patient-page .journey-guide h2 { font-size: 1.05rem; margin-bottom: .8rem }
+html.patient-page .journey-guide ul { margin: 0; padding-left: 1rem; font-size: .85rem; color: #3d5378 }
+html.patient-page .journey-guide li + li { margin-top: .65rem }
+html.patient-page .guide-help { border-top: 1px solid #c9d8ee; margin-top: 1.2rem; padding-top: 1rem; display: flex; flex-direction: column; gap: .25rem; font-size: .8rem }
+html.patient-page .guide-help a { font-size: .9rem; font-weight: 600; color: var(--green-dark); text-decoration: none; min-height: 2rem }
+html.patient-page .step-progress { gap: .6rem; margin-bottom: 1rem }
+html.patient-page .step-progress li { border: 1px solid var(--line); border-radius: 12px; padding: .65rem .75rem; background: #fff; font-size: .8rem }
+html.patient-page .step-progress li[aria-current="step"] { border-color: #9db9ea; background: var(--green-soft); color: var(--green-dark) }
+html.patient-page .step-number { width: 1.7rem; height: 1.7rem; background: #edf1f9 }
+html.patient-page .step-progress li[aria-current="step"] .step-number { background: var(--green); color: #fff }
+html.patient-page .patient-card { border: 1px solid var(--line); border-radius: 20px; padding: 1.6rem; box-shadow: 0 6px 28px #1a2f5606 }
+html.patient-page .step-caption { display: inline-block; background: var(--green-pale); border-radius: 7px; padding: .2rem .5rem; font-size: .75rem; margin-bottom: .5rem }
+html.patient-page .patient-card h2 { color: var(--green-dark); letter-spacing: -.015em }
+html.patient-page :is(input, select, textarea) { border: 1px solid #93a3bd; border-radius: 10px }
+html.patient-page :is(input, textarea)[aria-invalid="true"] { border: 2px solid var(--error) }
+html.patient-page .choice { border: 1px solid #a5b3cc; border-radius: 12px; padding: .85rem; background: #fff }
+html.patient-page .choice:hover { border-color: var(--green); background: #f7faff }
+html.patient-page .choice:has(input:checked) { border-color: var(--green); background: var(--green-soft); box-shadow: inset 0 0 0 1px var(--green) }
+html.patient-page [aria-invalid="true"] .choice { border-color: var(--error) }
+html.patient-page .choice:focus-within { outline-color: var(--green) }
+html.patient-page .date-option { border-color: #a5b3cc; min-height: 4.1rem }
+html.patient-page .date-option[aria-checked="true"] { background: var(--green); border-color: var(--green); box-shadow: none }
+html.patient-page .date-option[aria-checked="true"] small { color: #eff4ff }
+html.patient-page .time-slot { border-color: #a5b3cc; min-height: 3.9rem }
+html.patient-page .time-slot strong { font-size: .9rem; font-weight: 600 }
+html.patient-page .time-slot small { font-size: .75rem }
+html.patient-page .time-slot:has(input:checked) { border-color: var(--green); background: var(--green-soft); box-shadow: inset 0 0 0 1px var(--green) }
+html.patient-page .time-slot:has(input:focus-visible) { outline-color: var(--green) }
+html.patient-page :is(.primary-button, .secondary-button, .plain-button) { border-radius: 12px }
+html.patient-page .primary-button { background: var(--green); border-color: var(--green); color: #fff; box-shadow: none }
+html.patient-page .primary-button:hover { background: var(--green-dark); border-color: var(--green-dark) }
+html.patient-page .secondary-button { color: var(--green); border: 1px solid #9eb0d8 }
+html.patient-page :is(.appointment-note, .gentle-note, .location-note, .next-instruction) { background: var(--green-pale); border: 1px solid var(--line); border-radius: 12px }
+html.patient-page .support-note { grid-column: 1 / -1; padding-top: 1rem; color: var(--muted) }
+html.patient-page .site-footer { background: #fff; border-color: var(--line); padding-block: 1.6rem }
+html.patient-page .site-footer>strong { color: var(--green-dark) }
+html.patient-page #confirmation { grid-column: 1 / -1; grid-row: 2; max-width: 800px; width: 100%; justify-self: center }
+html.patient-page .patient-main:has(#confirmation:not([hidden])) .journey-guide { display: none }
+html.patient-page .queue-ticket { border: 1px solid #a7c1e8; background: var(--green-pale) }
+html.patient-page .checkin-main>.patient-card { grid-column: 1; grid-row: 2 }
+html.patient-page .checkin-main .page-heading br { display: none }
+html.patient-page .checkin-main .page-heading h1 { max-width: 900px }
+html.patient-page noscript { grid-column: 1 / -1 }
+
+/* Administration: white navigation and consistent form controls. */
+html.admin-page body { background: var(--bg); color: var(--ink) }
+html.admin-page .admin-shell { grid-template-columns: 238px minmax(0, 1fr) }
+html.admin-page .admin-shell>aside { background: #fff; color: var(--ink); border-right: 1px solid var(--line); padding: 28px 18px; box-shadow: none }
+html.admin-page .logo { color: var(--green-dark); padding: 0; margin: 0 10px 36px; font-family: inherit }
+html.admin-page :is(.logo>span, .login-brand>span) { display: grid; place-items: center; background: transparent; color: #fff; border: 0; border-radius: 50%; box-shadow: none; overflow: hidden }
+html.admin-page :is(.logo>span, .login-brand>span) img { width: 100%; height: 100%; object-fit: contain; border-radius: 50%; display: block }
+html.admin-page .logo>span { width: 42px; height: 42px }
+html.admin-page aside nav { gap: 8px }
+html.admin-page aside nav :is(a, button) { border: 0; border-radius: 10px; padding: 13px 14px; background: transparent; color: var(--muted); font-size: 16px; font-weight: 500; min-height: 48px }
+html.admin-page aside nav :is(.active, a:hover, button:hover) { background: var(--green-soft); color: var(--green-dark); box-shadow: none }
+html.admin-page aside nav .active { font-weight: 700 }
+html.admin-page .staff { border-color: var(--line); background: transparent; color: var(--muted); font-size: 14px; gap: 8px }
+html.admin-page .staff>b { background: var(--green-soft); color: var(--green); border-radius: 10px; flex-shrink: 0 }
+html.admin-page .staff button { color: var(--green); font-size: 14px; padding: 6px; border: 1px solid var(--line); border-radius: 8px; min-height: 40px }
+html.admin-page .admin-shell>main { padding: 34px; width: 100%; max-width: 1680px; margin: 0 auto }
+html.admin-page header { margin-bottom: 26px }
+html.admin-page header h1 { font-size: clamp(28px, 3vw, 38px); color: var(--green-dark); letter-spacing: -.03em }
+html.admin-page :is(.overline, .panel-head p, .quick>p, header p) { color: var(--green); letter-spacing: .02em; font-size: 13px }
+html.admin-page .queue-scope-hint { color: var(--muted); font-size: 15px }
+html.admin-page .header-actions { background: #fff; padding: 18px; border: 1px solid var(--line); border-radius: 16px; gap: 12px; align-items: end }
+html.admin-page .header-actions :is(input, select, button) { border: 1px solid #a9b6cd; border-radius: 10px; min-height: 46px; color: var(--ink); font-size: 16px; background: #fff; box-shadow: none }
+html.admin-page .header-actions :is(#callNextQueue) { border: 1px solid var(--green); background: var(--green); color: #fff }
+html.admin-page :is(#testVoice, #refresh) { border: 1px solid #a9b6cd; color: var(--green); background: #fff }
+html.admin-page .stats { gap: 16px }
+html.admin-page .stats article { border: 1px solid var(--line); border-radius: 16px; background: #fff; color: var(--ink); padding: 22px; min-height: 160px; box-shadow: none }
+html.admin-page .stats article::before, html.admin-page .stats article::after { display: none }
+html.admin-page .stats .mint { background: var(--green-soft); border-color: #c4d6f0 }
+html.admin-page .stats .coral { background: #fff; color: var(--ink) }
+html.admin-page .stats strong { font: 700 42px/1.2 Manrope, sans-serif; color: var(--green-dark); margin: 12px 0 6px }
+html.admin-page .stats :is(small, .coral small) { color: var(--muted); font-size: 14px }
+html.admin-page .stats article>span { font-size: 16px }
+html.admin-page :is(.panel, .login-card) { background: #fff; border: 1px solid var(--line); border-radius: 18px; box-shadow: none }
+html.admin-page .panel { padding: 24px }
+html.admin-page .panel h2 { color: var(--green-dark); font-size: 23px }
+html.admin-page .content-grid { gap: 16px; margin-top: 20px }
+html.admin-page .bar-head { font-size: 16px }
+html.admin-page .bar-track { background: #edf1fa; border-radius: 8px; height: 10px }
+html.admin-page .bar-fill { background: #3f6fd8; border: 0; border-radius: 8px }
+html.admin-page .quick { background: #fff; color: var(--ink) }
+html.admin-page .quick>button { color: var(--ink); border-color: var(--line); background: #fff; padding-block: 18px }
+html.admin-page .quick i { background: var(--green-soft); color: var(--green); border-radius: 10px }
+html.admin-page .quick small { color: var(--muted); font-size: 14px }
+html.admin-page .quick b { color: var(--green) }
+html.admin-page .appointments { margin-top: 20px }
+html.admin-page .filters :is(input, select) { border-color: #a9b6cd; border-radius: 10px; min-height: 48px }
+html.admin-page :is(.filters button, .login-card button, .call-queue) { background: var(--green); color: #fff; border: 1px solid var(--green); border-radius: 10px; box-shadow: none }
+html.admin-page :is(.filters button, .call-queue):hover { background: var(--green-dark) }
+html.admin-page :is(th, td) { padding: 14px 12px; border-color: var(--line); font-size: 15px }
+html.admin-page th { background: var(--green-pale); color: #4b5d7e; font-size: 14px; border-bottom: 1px solid var(--line) }
+html.admin-page tbody tr:hover { background: #f7faff }
+html.admin-page .patient small { color: var(--muted) }
+html.admin-page .patient .patient-symptoms { background: var(--green-pale); border-radius: 7px; color: var(--muted) }
+html.admin-page .patient-symptoms b { color: var(--green-dark) }
+html.admin-page .status-select { border-color: #a9b6cd }
+html.admin-page .badge { font-size: 13px }
+html.admin-page .badge.confirmed { background: #fff3d9; color: #7c5615 }
+html.admin-page .badge.checked_in { background: #e1f1e7; color: #216347 }
+html.admin-page .badge.in_exam { background: #e7eeff; color: #3f5182 }
+html.admin-page .badge.completed { background: #edf2ee; color: #4e6759 }
+html.admin-page .badge.cancelled { background: #fbe9e6; color: #9b3b30 }
+html.admin-page :is(.complete-visit, .view-identifier, .pagination button) { border-radius: 8px; border: 1px solid #a9b6cd; color: var(--green); background: #fff }
+html.admin-page .complete-visit { background: var(--green-soft) }
+html.admin-page #patientIdentifierDialog { border-color: var(--line); color: var(--ink) }
+html.admin-page #identifierDetailValue { background: var(--green-pale); border-radius: 10px }
+html.admin-page .login-view { min-height: 100dvh; grid-template-columns: minmax(0, 1fr) minmax(400px, 540px); gap: 72px; padding: 64px max(40px, calc((100vw - 1200px) / 2)); background: var(--bg); align-items: center }
+html.admin-page .login-brand { padding: 0; flex-direction: column; align-items: flex-start; align-self: center; justify-content: center; color: var(--green-dark); max-width: 520px; gap: 8px }
+html.admin-page .login-brand>span { width: 64px; height: 64px; font-size: 30px; margin-bottom: 20px }
+html.admin-page .login-brand>strong { font: 700 28px 'IBM Plex Sans Thai', Tahoma, sans-serif; color: var(--green-dark) }
+html.admin-page .login-brand>small { color: var(--muted); font-size: 16px; letter-spacing: 0; margin-left: 0 }
+html.admin-page .login-intro { margin-top: 40px }
+html.admin-page .login-intro h2 { font-size: clamp(32px, 3.5vw, 48px); line-height: 1.4; letter-spacing: -.03em; margin: 0 0 24px }
+html.admin-page .login-intro p { font-size: 18px; color: var(--muted); line-height: 1.8; max-width: 420px; margin: 0 }
+html.admin-page .login-card { padding: 40px; border-radius: 22px; width: 100%; max-width: none; border-top: 1px solid var(--line); margin: 0 }
+html.admin-page .login-card::before { display: none }
+html.admin-page .login-card h1 { color: var(--green-dark); font-size: 32px; line-height: 1.5; letter-spacing: -.025em; margin: 10px 0 12px }
+html.admin-page .login-card>p:not(.overline) { font-size: 16px; color: var(--muted) }
+html.admin-page .login-card .error { color: #a51d22 !important }
+html.admin-page .login-card input { border: 1px solid #9aa8c4; background: #fff; border-radius: 10px; box-shadow: none }
+html.admin-page .login-card input:focus { border-color: var(--green); box-shadow: 0 0 0 3px #1d4ed818 }
+html.admin-page .login-back { display: inline-flex; margin-top: 28px; color: var(--green); font-size: 15px; text-decoration: none }
+
+/* Shared administration headers, settings and staff management. */
+html.system-settings-page .settings-header, html.staff-page body>header { background: #fff; border-bottom: 1px solid var(--line); padding: 16px max(24px, calc((100% - 1320px) / 2)); min-height: 88px; height: auto; gap: 16px }
+html.system-settings-page .settings-brand, html.staff-page .brand { color: var(--green-dark) }
+html.system-settings-page .settings-brand span, html.staff-page .brand span { background: transparent; color: #fff; border: 0; border-radius: 50%; width: 44px; height: 44px; overflow: hidden }
+html.system-settings-page .settings-brand span img, html.staff-page .brand span img { width: 100%; height: 100%; object-fit: contain; border-radius: 50%; display: block }
+html.system-settings-page .settings-header :is(a, button), html.staff-page body>header nav :is(a, button) { color: var(--green-dark); font: 500 16px 'IBM Plex Sans Thai', Tahoma, sans-serif; text-decoration: none }
+html.system-settings-page .settings-header button, html.staff-page body>header nav button { padding: 9px 14px; border: 1px solid var(--line); border-radius: 10px; min-height: 44px }
+html.system-settings-page .settings-main { width: min(1320px, calc(100% - 48px)); padding: 38px 0 60px }
+html.system-settings-page .settings-heading { margin-bottom: 30px; gap: 20px; align-items: center }
+html.system-settings-page .settings-heading h1, html.staff-page .heading h1 { font-size: clamp(28px, 3vw, 38px); letter-spacing: -.025em; color: var(--green-dark); margin: 6px 0 }
+html.system-settings-page :is(.settings-heading p, .settings-panel-head p), html.staff-page :is(.heading p, .panel>p, .panel-title p, dialog>p) { color: var(--green); letter-spacing: .02em; font-size: 13px }
+html.system-settings-page .settings-state { background: var(--green-soft); color: var(--green-dark) !important; padding: 9px 14px; font-size: 14px; font-weight: 500 }
+html.system-settings-page .settings-layout { display: grid; grid-template-columns: 218px minmax(0, 1fr); gap: 28px; align-items: start }
+html.system-settings-page .settings-content { min-width: 0 }
+html.system-settings-page .settings-shortcuts { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 18px 12px; position: sticky; top: 24px; background: #fff; border: 1px solid var(--line); border-radius: 16px }
+html.system-settings-page .nav-caption { font-size: 13px; color: var(--muted); padding: 0 12px 10px }
+html.system-settings-page .settings-shortcuts a { padding: 12px; border: 0; border-radius: 10px; background: transparent; color: #4c5f85; font-size: 16px; font-weight: 500 }
+html.system-settings-page .settings-shortcuts a:hover, html.system-settings-page .settings-shortcuts a:focus-visible { background: var(--green-soft); color: var(--green-dark) }
+html.system-settings-page .settings-shortcuts a[href="#booking"] { background: var(--green-pale); color: var(--green-dark) }
+html.system-settings-page:has(#operations[hidden]) .settings-shortcuts a[href="#operations"] { display: none }
+html.system-settings-page .settings-panel { margin-top: 24px; padding: 28px; border: 1px solid var(--line); border-radius: 18px; scroll-margin-top: 24px }
+html.system-settings-page .settings-panel:first-child { margin-top: 0 }
+html.system-settings-page .settings-panel-head { align-items: flex-start; flex-wrap: wrap; padding-bottom: 20px; margin-bottom: 24px; border-bottom: 1px solid var(--line) }
+html.system-settings-page .settings-panel h2 { font-size: 25px; color: var(--green-dark); margin: 6px 0 0 }
+html.system-settings-page .settings-form { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 22px 18px }
+html.system-settings-page .settings-form .booking-department-setting { grid-column: 1 / -1; background: var(--green-pale); border: 1px solid var(--line); border-radius: 12px; padding: 18px }
+html.system-settings-page .booking-department-setting select { max-width: 480px }
+html.system-settings-page :is(.settings-form, .department-create) label { font-size: 16px; line-height: 1.5; gap: 8px; min-width: 0 }
+html.system-settings-page .settings-form small { color: var(--muted); line-height: 1.7; font-size: 14px; font-weight: 400 }
+html.system-settings-page :is(.settings-form, .department-create) :is(input, select) { border: 1px solid #9caac8; border-radius: 10px; padding: 10px 12px; min-height: 48px; min-width: 0; width: 100%; font: 16px 'IBM Plex Sans Thai', Tahoma, sans-serif }
+html.system-settings-page .settings-form fieldset { border: 1px solid var(--line); border-radius: 12px; padding: 18px }
+html.system-settings-page .weekday-options { gap: 8px }
+html.system-settings-page .weekday-options label { border: 1px solid var(--line); border-radius: 8px; background: #fff; padding: 8px 11px; font-size: 15px }
+html.system-settings-page .weekday-options label:has(input:checked) { background: var(--green-soft); border-color: #9ab4e6; color: var(--green-dark) }
+html.system-settings-page .weekday-options input { min-height: 0; width: 18px; height: 18px; padding: 0 }
+html.system-settings-page :is(.settings-form, .department-create) button, html.staff-page :is(.panel-title button, .panel form button, .save) { background: var(--green); color: #fff; border: 1px solid var(--green); border-radius: 10px; font: 600 16px 'IBM Plex Sans Thai', Tahoma, sans-serif; min-height: 48px; padding: 11px 20px; box-shadow: none }
+html.system-settings-page .settings-form-actions { padding-top: 20px; border-top: 1px solid var(--line) }
+html.system-settings-page .grouped-settings { grid-template-columns: 1fr }
+html.system-settings-page .grouped-settings .setting-group { background: #fafbfe; border: 1px solid var(--line); border-radius: 12px; padding: 22px }
+html.system-settings-page .grouped-settings .setting-group-title { border-color: var(--line); margin-bottom: 20px }
+html.system-settings-page .grouped-settings .setting-group-title strong { color: var(--green-dark); font-size: 18px }
+html.system-settings-page .grouped-settings .setting-group-fields { gap: 18px }
+html.system-settings-page .status-pill { color: #1e40af !important; background: #e7eefb; font-size: 14px; padding: 6px 10px; line-height: 1.6 }
+html.system-settings-page .status-pill.off { color: #8a3e35 !important; background: #f9ebe8 }
+html.system-settings-page .table-action { border: 1px solid #a9b6cd; border-radius: 8px; color: var(--green); min-height: 40px }
+html.system-settings-page th, html.staff-page th { background: var(--green-pale); color: #4b5d7e; border-bottom: 1px solid var(--line); font-size: 15px; padding: 13px }
+html.system-settings-page td, html.staff-page td { border-color: var(--line); font-size: 16px }
+html.system-settings-page .settings-links { gap: 16px; margin-top: 24px }
+html.system-settings-page .settings-links a { border: 1px solid var(--line); border-radius: 14px; padding: 22px; color: var(--green-dark) }
+html.system-settings-page .settings-links strong { font-size: 18px }
+html.system-settings-page .settings-links span { font-size: 14px; line-height: 1.7; margin-top: 6px }
+html.staff-page main { width: min(1320px, calc(100% - 48px)); padding: 38px 0 60px }
+html.staff-page .staff-shortcuts { margin-top: 24px; padding: 6px; display: inline-flex; gap: 6px; flex-wrap: wrap; background: #e9eef8; border: 1px solid var(--line); border-radius: 12px }
+html.staff-page .staff-shortcuts a { color: var(--green-dark); padding: 10px 16px; border-radius: 8px; text-decoration: none; font: 500 16px 'IBM Plex Sans Thai', Tahoma, sans-serif }
+html.staff-page .staff-shortcuts a:hover { background: #fff }
+html.staff-page body:has(.restricted) .staff-shortcuts { display: none }
+html.staff-page .layout { grid-template-columns: minmax(0, 1fr) 330px; gap: 24px }
+html.staff-page .panel { min-width: 0; border: 1px solid var(--line); border-radius: 18px; padding: 26px; scroll-margin-top: 24px }
+html.staff-page .panel-title { gap: 16px; align-items: flex-start; flex-wrap: wrap; margin-bottom: 8px }
+html.staff-page :is(.panel h2, dialog h2) { color: var(--green-dark); font-size: 25px }
+html.staff-page .panel-title button { flex-shrink: 0 }
+html.staff-page :is(.panel input, dialog input, dialog select) { border: 1px solid #9caac8; border-radius: 10px; min-width: 0; width: 100%; font: 16px 'IBM Plex Sans Thai', Tahoma, sans-serif }
+html.staff-page .panel input:focus, html.staff-page dialog :is(input, select):focus { outline-color: var(--green) }
+html.staff-page .check input { width: 20px }
+html.staff-page .actions button { border-radius: 8px; border-color: #9caac8; min-height: 40px }
+html.staff-page .actions .delete { border-color: #c68880; color: #a32929 }
+html.staff-page dialog { border: 1px solid var(--line); padding: 30px; max-height: calc(100dvh - 40px) }
+html.staff-page .restricted { border: 1px solid var(--line); background: var(--green-pale); border-radius: 12px }
+html.staff-page :is(.video-actions .secondary, #refreshAudit) { background: #fff; color: var(--green); border: 1px solid #9caac8 }
+
+/* Public queue screen: high-contrast navy numerals on white. */
+html.display-page body { background: #eef2fa }
+html.display-page header { border-bottom: 1px solid var(--line); background: #fff }
+html.display-page .identity>span { border: 0; background: transparent; color: #fff; border-radius: 50%; overflow: hidden }
+html.display-page .identity>span img { width: 100%; height: 100%; object-fit: contain; border-radius: 50%; display: block }
+html.display-page .identity strong { color: var(--green-dark) }
+html.display-page .identity small, html.display-page .display-department-picker { color: var(--muted) }
+html.display-page .display-department-picker select { border: 1px solid #a5b3cc; border-radius: 10px; color: var(--green-dark) }
+html.display-page #enableQueueSound { border: 1px solid #a5b3cc; border-radius: 10px; color: var(--green); background: #fff }
+html.display-page #enableQueueSound.sound-on { background: var(--green-soft); border-color: #8fb2e0; color: var(--green-dark) }
+html.display-page .clock strong { font-family: Manrope, sans-serif; color: var(--green-dark) }
+html.display-page .clock span { color: var(--muted) }
+html.display-page .display-connection { background: #e5eefc; border-color: #d7e2f4; color: var(--green-dark) }
+html.display-page .display-connection[data-state="loading"] { background: #eef2fa; color: var(--muted) }
+html.display-page .display-connection[data-state="offline"] { background: #fff0db; color: #7b4000; border-color: #e3be82 }
+html.display-page #retryDisplay { border-radius: 8px }
+html.display-page .current { border: 1px solid #cbd7ee; border-radius: 22px; background: #fff; color: var(--green-dark); overflow: hidden }
+html.display-page .queue-view>p { color: var(--muted); letter-spacing: 0 }
+html.display-page .queue-view>strong { color: var(--green); letter-spacing: -.035em }
+html.display-page .queue-view h1 { color: var(--green-dark); font-weight: 600 }
+html.display-page .status { background: var(--green-soft); color: var(--green-dark); border: 1px solid #d2dff6; border-radius: 12px }
+html.display-page .status b { font-family: Manrope, sans-serif }
+html.display-page aside { border: 1px solid var(--line); border-radius: 20px }
+html.display-page .aside-head { border-color: var(--line) }
+html.display-page .aside-head span { color: var(--green-dark) }
+html.display-page .aside-head small { color: var(--muted); letter-spacing: .07em }
+html.display-page .recent article { border-color: var(--line) }
+html.display-page .recent article strong { color: var(--green); font-family: Manrope, sans-serif }
+html.display-page .recent article span { color: var(--ink) }
+html.display-page .recent article small { color: var(--muted) }
+html.display-page .upcoming article { background: var(--green-pale) }
+html.display-page .upcoming article i { background: #dce4fa; color: var(--green-dark); border-radius: 7px; font-family: Manrope, sans-serif }
+html.display-page .help { background: var(--green-pale); border: 1px solid var(--line); border-radius: 10px; color: var(--green-dark) }
+html.display-page .help span { color: var(--muted) }
+html.display-page footer { border-color: var(--line); color: var(--muted) }
+html.display-page footer strong { color: var(--green-dark) }
+html.display-page .video-queue-banner { border: 1px solid #d0dcf4; border-radius: 12px; color: var(--green-dark); box-shadow: 0 4px 20px #12294e26 }
+html.display-page .video-queue-banner strong { font-family: Manrope, sans-serif; color: var(--green) }
+html.display-page .video-queue-banner b { color: var(--muted) }
+html.display-page .video-view>p { background: #0f2a5feb; border-left-color: #91aee8; border-radius: 8px }
+html.display-page .video-fallback { background: var(--green-dark) }
+html.display-page .video-fallback b { color: #dbe6fa }
+
+@media (max-width: 1100px) {
+  html.patient-page .patient-main { grid-template-columns: minmax(0, 1fr) 230px; gap: 0 20px }
+  html.patient-page .journey-guide { padding: 1rem }
+  html.admin-page .admin-shell { grid-template-columns: 208px minmax(0, 1fr) }
+  html.admin-page .admin-shell>main { padding: 24px }
+  html.admin-page .stats { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+  html.admin-page .content-grid { grid-template-columns: 1fr }
+  html.system-settings-page .settings-layout { grid-template-columns: 190px minmax(0, 1fr); gap: 20px }
+  html.system-settings-page .settings-panel { padding: 22px }
+  html.system-settings-page .settings-form { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+  html.system-settings-page .grouped-settings { grid-template-columns: 1fr }
+  html.staff-page .layout { grid-template-columns: minmax(0, 1fr) 300px; gap: 18px }
+}
+
+@media (max-width: 850px) {
+  html.patient-page .patient-main { display: block; max-width: 760px }
+  html.patient-page .journey-guide { display: none }
+  html.patient-page .header-inner, html.patient-page .patient-tools, html.patient-page .patient-main { width: calc(100% - 40px) }
+  html.admin-page .admin-shell { display: block }
+  html.admin-page .admin-shell>aside { position: static; width: 100%; height: auto; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 16px; padding: 18px 24px; border-right: 0; border-bottom: 1px solid var(--line) }
+  html.admin-page .logo { margin: 0; gap: 10px }
+  html.admin-page .logo strong { display: block }
+  html.admin-page aside nav { grid-column: 1 / -1; grid-row: 2; display: flex; flex-direction: row; gap: 6px; overflow-x: auto; padding-bottom: 4px; justify-content: flex-start; margin: 0 }
+  html.admin-page aside nav :is(a, button) { flex-shrink: 0; white-space: nowrap; font-size: 15px; padding: 10px 12px }
+  html.admin-page aside nav span { display: inline }
+  html.admin-page .staff { grid-column: 2; grid-row: 1; display: flex; margin: 0; padding: 0; border: 0 }
+  html.admin-page .staff :is(b, span) { display: none }
+  html.admin-page .staff button { display: block }
+  html.admin-page .login-view { grid-template-columns: 1fr; padding: 32px 24px; gap: 32px }
+  html.admin-page .login-brand { max-width: 540px; width: 100%; margin: auto }
+  html.admin-page .login-intro { display: none }
+  html.admin-page .login-card { max-width: 540px; margin: auto }
+  html.system-settings-page .settings-layout { display: block }
+  html.system-settings-page .settings-shortcuts { position: static; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-bottom: 24px; padding: 8px; gap: 6px }
+  html.system-settings-page .nav-caption { display: none }
+  html.system-settings-page .settings-shortcuts a { text-align: center; font-size: 15px }
+  html.system-settings-page .settings-heading { align-items: flex-start; flex-direction: column; gap: 14px }
+  html.system-settings-page .settings-links { grid-template-columns: 1fr }
+  html.staff-page .layout { grid-template-columns: minmax(0, 1fr) }
+  html.staff-page .brand strong { display: block; font-size: 18px }
+}
+
+@media (max-width: 600px) {
+  html.patient-page .header-inner { width: calc(100% - 32px); gap: .75rem; padding-block: .85rem }
+  html.patient-page .help-link { width: 100%; justify-content: space-between; border: 1px solid var(--line); font-size: .8rem; padding: .4rem .65rem; min-height: 2.4rem }
+  html.patient-page .help-link span { font-size: .75rem }
+  html.patient-page .patient-tools, html.patient-page .patient-main { width: calc(100% - 28px) }
+  html.patient-page .patient-tools { margin-top: .75rem }
+  html.patient-page .service-nav { width: 100%; grid-template-columns: 1fr 1fr; padding: .25rem; gap: .2rem }
+  html.patient-page .service-nav a { font-size: .8rem; padding: .55rem .35rem; line-height: 1.5; background: transparent }
+  html.patient-page .service-nav [aria-current="page"] { background: #fff }
+  html.patient-page .patient-main { margin-top: 1.3rem }
+  html.patient-page .page-heading { margin-bottom: 1.2rem }
+  html.patient-page .page-heading h1 { font-size: 1.7rem }
+  html.patient-page .page-heading>p:last-child { font-size: .9rem }
+  html.patient-page .patient-card { padding: 1.15rem .8rem; border-radius: 16px }
+  html.patient-page .step-progress { gap: .35rem }
+  html.patient-page .step-progress li { padding: .65rem .2rem; font-size: .75rem; gap: .4rem }
+  html.patient-page .departments { grid-template-columns: 1fr }
+  html.patient-page .choice { padding: .75rem }
+  html.patient-page .times { grid-template-columns: 1fr 1fr }
+  html.patient-page .checkin-methods { grid-template-columns: 1fr }
+  html.patient-page .checkin-main .page-heading h1 { max-width: 340px }
+  html.admin-page .admin-shell>main { padding: 18px 14px }
+  html.admin-page .admin-shell>aside { padding: 16px }
+  html.admin-page .header-actions { padding: 14px; gap: 12px }
+  html.admin-page .header-actions label { width: 100% }
+  html.admin-page .header-actions :is(input, select) { width: 100%; min-width: 0 }
+  html.admin-page #callNextQueue { width: 100% }
+  html.admin-page .stats { gap: 10px; grid-template-columns: repeat(2, minmax(0, 1fr)) }
+  html.admin-page .stats article { padding: 16px; min-height: 140px }
+  html.admin-page .stats article>span { font-size: 15px }
+  html.admin-page .stats strong { font-size: 34px }
+  html.admin-page .stats small { font-size: 12px }
+  html.admin-page .panel { padding: 18px 14px }
+  html.admin-page .panel-head { gap: 12px; flex-wrap: wrap }
+  html.admin-page .login-view { padding: 28px 16px; gap: 24px }
+  html.admin-page .login-card { padding: 28px 22px }
+  html.admin-page .login-card h1 { font-size: 28px }
+  html.system-settings-page .settings-header, html.staff-page body>header { padding: 16px; flex-wrap: wrap; gap: 16px }
+  html.system-settings-page .settings-brand strong, html.staff-page .brand strong { display: block; font-size: 18px }
+  html.system-settings-page .settings-header nav, html.staff-page body>header nav { width: 100%; justify-content: space-between; gap: 12px }
+  html.system-settings-page .settings-header nav a { display: inline }
+  html.system-settings-page .settings-main, html.staff-page main { width: calc(100% - 28px); padding-top: 26px }
+  html.system-settings-page .settings-shortcuts { grid-template-columns: 1fr 1fr }
+  html.system-settings-page .settings-shortcuts a { padding: 10px 8px; font-size: 14px }
+  html.system-settings-page .settings-panel { padding: 20px 16px; border-radius: 16px }
+  html.system-settings-page .settings-panel h2, html.staff-page :is(.panel h2, dialog h2) { font-size: 23px }
+  html.system-settings-page .settings-form, html.system-settings-page .department-create { grid-template-columns: 1fr; gap: 18px }
+  html.system-settings-page .department-create button { grid-column: auto }
+  html.system-settings-page .settings-form .booking-department-setting { padding: 14px }
+  html.system-settings-page .grouped-settings .setting-group { padding: 16px }
+  html.system-settings-page .grouped-settings .setting-group-fields { grid-template-columns: minmax(0, 1fr) }
+  html.system-settings-page .settings-form-actions { align-items: stretch; flex-direction: column; gap: 12px }
+  html.system-settings-page .settings-form-actions button { width: 100% }
+  html.system-settings-page .weekday-options { gap: 6px }
+  html.system-settings-page .weekday-options label { padding: 8px; font-size: 14px }
+  html.staff-page .panel { padding: 20px 16px }
+  html.staff-page .staff-shortcuts { display: flex }
+  html.staff-page .staff-shortcuts a { font-size: 14px; padding: 8px 10px }
+  html.staff-page .video-form-grid { grid-template-columns: minmax(0, 1fr) }
+  html.display-page .identity>span { border-radius: 12px }
+  html.display-page .current { border-radius: 18px }
+  html.display-page aside { border-radius: 16px }
+}
+
+/* Keep the complete supplied hospital mark, including its name below the seal. */
+html img.hospital-logo { display: block; object-fit: contain; flex-shrink: 0; border: 0; border-radius: 0; background: transparent; padding: 0 }
+html.patient-page .brand-mark.hospital-logo { width: 80px; height: 80px; border-radius: 0 }
+html.admin-page .logo>span { width: 60px; height: 60px; flex-shrink: 0; border-radius: 0; overflow: visible }
+html.admin-page .login-brand>span { width: 132px; height: 132px; border-radius: 0; overflow: visible; margin-bottom: 8px }
+html.admin-page :is(.logo>span, .login-brand>span) img.hospital-logo { width: 100%; height: 100%; border-radius: 0 }
+html.system-settings-page .settings-brand span, html.staff-page .brand span { width: 72px; height: 72px; flex-shrink: 0; border-radius: 0; overflow: visible }
+html.system-settings-page .settings-brand span img.hospital-logo, html.staff-page .brand span img.hospital-logo { width: 100%; height: 100%; border-radius: 0 }
+html.display-page .identity>span { width: 80px; height: 80px; border-radius: 0; overflow: visible }
+html.display-page .identity>span img.hospital-logo { width: 100%; height: 100%; border-radius: 0 }
+html.display-page .identity div { min-width: 0 }
+@media (max-width: 600px) {
+  html.patient-page .brand-mark.hospital-logo { width: 64px; height: 64px }
+  html.system-settings-page .settings-brand span, html.staff-page .brand span { width: 60px; height: 60px }
+  html.admin-page .logo>span { width: 48px; height: 48px }
+  html.admin-page .login-brand>span { width: 104px; height: 104px }
+  html.display-page .identity>span { width: 56px; height: 56px }
+}
+
+@media (prefers-reduced-motion: reduce) { html:root { scroll-behavior: auto } }
+@media print {
+  html.patient-page .patient-main { display: block; width: 100%; margin: 0 }
+  html.patient-page .journey-guide { display: none }
+  html.patient-page .patient-card { border: 0; box-shadow: none }
+  html.patient-page body { background: #fff }
+}
+
+/* Formal hospital identity. Shared by patient, operations and public displays. */
+html:root {
+  --green: #173e68;
+  --green-dark: #102c4c;
+  --green-soft: #e8eff6;
+  --green-pale: #f3f6fa;
+  --navy: #102c4c;
+  --navy2: #173e68;
+  --accent: #173e68;
+  --accent-light: #e8eff6;
+  --ink: #1d3046;
+  --text: #1d3046;
+  --muted: #596b7e;
+  --line: #d8e1ea;
+  --bg: #eef2f6;
+  --gold: #c6ad78;
+  --focus: #397bb7;
+}
+html body { background: var(--bg) }
+html :is(dialog, .patient-card, .panel, .settings-panel) { box-shadow: 0 6px 24px #102c4c08 }
+html :is(input, select, textarea) { transition: border-color .15s, box-shadow .15s }
+html :is(input, select, textarea):focus-visible { outline-color: #397bb7 !important }
+html :is(.primary-button, .save, .assign-queue) { background: var(--green); color: #fff; border-color: var(--green) }
+html :is(.patient-card, .panel, .settings-panel) { border-radius: 14px }
+
+/* The dark masthead and complete hospital seal identify every public page. */
+html.patient-page .site-header,
+html.system-settings-page .settings-header,
+html.staff-page body>header,
+html.display-page header { background: var(--navy); border: 0; border-bottom: 3px solid var(--gold); color: #fff }
+html.patient-page .site-header .brand strong,
+html.system-settings-page .settings-header :is(a, button),
+html.staff-page body>header :is(.brand, a, button),
+html.display-page .identity strong,
+html.display-page .clock strong { color: #fff }
+html.patient-page .brand small,
+html.display-page :is(.identity small, .clock span, .display-department-picker) { color: #d5e0ed }
+html.patient-page .brand-mark.hospital-logo,
+html.display-page .identity>span,
+html.system-settings-page .settings-brand span,
+html.staff-page .brand span,
+html.admin-page :is(.logo>span, .login-brand>span) { background: #fff; padding: 5px; border-radius: 8px; overflow: hidden }
+html.patient-page .help-link { border-color: #6b819b; background: #ffffff0a; color: #fff; border-radius: 8px }
+html.patient-page .help-link span { color: #d5e0ed }
+html.patient-page .help-link strong { color: #fff }
+html.patient-page .page-heading { border-left: 4px solid var(--gold); padding: .15rem 0 .15rem 1rem }
+html.patient-page .page-heading h1 { font-weight: 700; letter-spacing: -.02em }
+html.patient-page .service-nav { background: #e0e7ef; border-radius: 9px; border-color: #d4dee9 }
+html.patient-page .service-nav [aria-current="page"] { background: var(--navy); color: #fff; border-radius: 7px }
+html.patient-page .journey-guide { border-top: 3px solid var(--gold); background: #fff; border-radius: 12px }
+html.patient-page .guide-mark { background: var(--navy); border: 0; color: #fff; border-radius: 8px }
+html.patient-page .step-progress li { border-radius: 9px }
+html.patient-page .step-progress li[aria-current="step"] { background: var(--navy); border-color: var(--navy); color: #fff }
+html.patient-page .step-progress li[aria-current="step"] .step-number { background: #fff; color: var(--navy) }
+html.patient-page .primary-button { min-height: 3rem; border-radius: 9px }
+html.patient-page .choice:has(input:checked) { border-color: var(--navy); background: #edf3f8; box-shadow: inset 3px 0 var(--navy) }
+html.patient-page .choice { border-radius: 9px }
+html.patient-page .site-footer { border-top: 1px solid var(--line); color: var(--muted) }
+html.patient-page .site-footer>strong { color: var(--navy) }
+
+/* Staff workspace: permanent dark navigation, restrained white work surfaces. */
+html.admin-page .admin-shell>aside { background: var(--navy); border-right: 0; color: #fff }
+html.admin-page .logo { color: #fff; padding-bottom: 24px; border-bottom: 1px solid #ffffff24; margin-bottom: 24px }
+html.admin-page aside nav :is(a, button) { color: #d5e0ed; border-radius: 8px }
+html.admin-page aside nav :is(.active, a:hover, button:hover) { background: #24486c; color: #fff }
+html.admin-page aside nav .active { box-shadow: inset 3px 0 var(--gold) }
+html.admin-page .staff { border-color: #ffffff24; color: #d5e0ed }
+html.admin-page .staff>b { color: var(--navy); background: #e4edf6 }
+html.admin-page .staff button { border-color: #70849b; color: #fff; background: transparent }
+html.admin-page .stats article { border-radius: 12px; border-top: 3px solid #a9bacb; min-height: 150px }
+html.admin-page .stats .mint { background: var(--navy); color: #fff; border-color: var(--navy) }
+html.admin-page .stats .mint :is(strong, small) { color: #fff }
+html.admin-page .header-actions { border-radius: 12px; box-shadow: 0 4px 16px #102c4c05 }
+html.admin-page :is(.panel-head, .panel-title) { padding-bottom: 14px; border-bottom: 1px solid var(--line) }
+html.admin-page .bar-fill { background: #315a82 }
+html.admin-page .login-view { background: linear-gradient(90deg, #102c4c 0%, #102c4c 48%, #eef2f6 48%); gap: 96px }
+html.admin-page .login-brand { color: #fff }
+html.admin-page .login-brand>strong { color: #fff }
+html.admin-page .login-brand>small,
+html.admin-page .login-intro p { color: #d5e0ed }
+html.admin-page .login-intro h2 { color: #fff }
+html.admin-page .login-card { border-top: 4px solid var(--gold); border-radius: 14px; padding: 36px; box-shadow: 0 16px 48px #102c4c12 }
+html.admin-page .login-back { color: var(--navy) }
+html.system-settings-page .settings-shortcuts { background: var(--navy); border: 0; border-radius: 12px }
+html.system-settings-page .settings-shortcuts .nav-caption { color: #c5d5e6 }
+html.system-settings-page .settings-shortcuts a { color: #d5e0ed }
+html.system-settings-page .settings-shortcuts a:hover,
+html.system-settings-page .settings-shortcuts a:focus-visible,
+html.system-settings-page .settings-shortcuts a[href="#booking"] { background: #24486c; color: #fff }
+html.system-settings-page .settings-panel { border-top: 3px solid var(--navy) }
+html.system-settings-page .settings-heading h1,
+html.staff-page .heading h1 { letter-spacing: -.025em }
+html.staff-page .staff-shortcuts { background: #e0e7ef }
+html :is(.table-wrap, .settings-table-wrap) { border-radius: 9px }
+html:is(.admin-page, .staff-page, .system-settings-page) th { background: #eaf0f6; color: #29445e }
+html:is(.staff-page, .system-settings-page) header nav button { border-color: #70849b }
+
+/* Queue display remains large and readable; video overlay size is preserved. */
+html.display-page .current { border: 1px solid #c6d4e1; border-radius: 16px; box-shadow: 0 8px 32px #102c4c0a }
+html.display-page .queue-view { background: linear-gradient(180deg, #fff, #f3f6fa) }
+html.display-page .queue-view>strong { color: var(--navy) }
+html.display-page .aside-head { background: var(--navy); border-color: #24486c; padding: 10px 12px; border-radius: 6px }
+html.display-page .aside-head :is(span, small) { color: #fff }
+html.display-page aside { border-radius: 14px; overflow: hidden }
+html.display-page .video-queue-banner { border-left: 4px solid var(--gold); border-radius: 9px }
+html.display-page .display-department-picker select { background: #fff; color: var(--navy) }
+html.display-page #enableQueueSound { color: var(--navy) }
+
+/* Kiosk-only check-in instructions share the same patient navigation. */
+html.patient-page .checkin-instructions { width: min(960px, calc(100% - 40px)); margin: 2rem auto 3rem }
+html.patient-page .checkin-instructions .patient-card { border-top: 4px solid var(--gold) }
+html.patient-page .checkin-instructions h1 { font-size: clamp(1.6rem, 3.5vw, 2.1rem); margin-bottom: 1rem }
+html.patient-page .checkin-instructions ol { padding-left: 1.6rem; margin: 1.4rem 0 }
+html.patient-page .checkin-instructions li { padding: .65rem .3rem .65rem .45rem; border-bottom: 1px solid var(--line) }
+html.patient-page .checkin-instructions li::marker { color: var(--navy); font-weight: 700 }
+html.patient-page .checkin-instructions .primary-button { display: inline-flex; margin-top: 1.25rem; text-decoration: none; align-items: center; justify-content: center }
+@media (max-width: 1000px) {
+  html.admin-page .login-view { gap: 36px; background: linear-gradient(90deg, #102c4c 0%, #102c4c 43%, #eef2f6 43%) }
+}
+@media (max-width: 850px) {
+  html.admin-page .logo { padding-bottom: 0; border: 0; margin: 0 }
+  html.admin-page .login-view { background: var(--navy); gap: 24px; padding: 32px 24px; grid-template-columns: minmax(0, 1fr) }
+  html.admin-page .login-brand { max-width: 540px; width: 100%; margin: auto }
+  html.admin-page .login-card { max-width: 540px; margin: auto }
+  html.admin-page .login-intro { margin-top: 16px }
+  html.admin-page .login-intro h2 { font-size: 30px; margin-bottom: 10px }
+}
+@media (max-width: 600px) {
+  html.patient-page .header-inner { gap: 12px; flex-wrap: wrap }
+  html.patient-page .help-link { margin-left: auto; padding: .35rem .6rem }
+  html.patient-page .help-link span { font-size: .7rem }
+  html.patient-page .help-link strong { font-size: .8rem }
+  html.patient-page .patient-card { padding: 1.1rem }
+  html.admin-page .login-card { padding: 24px }
+}
+@media print {
+  html.patient-page .site-header { background: #fff; color: #102c4c; border-bottom: 1px solid #102c4c }
+  html.patient-page .site-header .brand strong, html.patient-page .brand small { color: #102c4c }
+}

@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="th" class="system-settings-page">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#102c4c"><link rel="icon" href="../assets/ctr-moph.png">
+  <title>ตั้งค่าระบบ — MediQueue</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&family=Manrope:wght@600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../styles.css?v=12">
+  <link rel="stylesheet" href="../theme.css?v=5-formal-navy">
+  <link rel="stylesheet" href="settings.css?v=6">
+</head>
+<body>
+  <header class="settings-header"><a href="./" class="settings-brand"><span><img class="hospital-logo" width="80" height="80" src="../assets/ctr-moph.png" alt="โลโก้โรงพยาบาลจัตุรัส"></span><strong>โรงพยาบาลจัตุรัส</strong></a><nav><a href="./">← กลับ Dashboard</a><button id="logout">ออกจากระบบ</button></nav></header>
+  <main class="settings-main">
+    <section class="settings-heading"><div><p>จัดการการให้บริการ</p><h1>ตั้งค่าระบบ</h1><span id="currentUser">กำลังโหลดข้อมูล…</span></div><span class="settings-state" id="saveState">กดบันทึกเมื่อแก้ไขข้อมูลเสร็จ</span></section>
+    <div class="settings-layout">
+    <nav class="settings-shortcuts" aria-label="เมนูตั้งค่า"><span class="nav-caption">หมวดการตั้งค่า</span><a href="#booking">การจองคิว</a><a href="#operations">การตั้งค่าทั่วไป</a><a href="#displaySettings">หน้าจอคิวและเสียง</a><a href="#departments">จัดการแผนก</a><a href="staff.html">บัญชีเจ้าหน้าที่</a><a href="../display.html" target="_blank" rel="noopener">หน้าจอแสดงคิว ↗</a></nav>
+    <div class="settings-content">
+
+    <section class="settings-panel" id="booking">
+      <div class="settings-panel-head"><div><p>การจองคิว</p><h2>วัน เวลา และจำนวนผู้รับบริการ</h2></div><span class="status-pill" id="bookingSummary">—</span></div>
+      <p id="bookingNotice" class="settings-notice" role="status">กำลังโหลดการตั้งค่า…</p>
+      <button id="reloadBooking" class="table-action" type="button" hidden>โหลดการตั้งค่าอีกครั้ง</button>
+      <form id="bookingSettingsForm" class="settings-form">
+        <label class="booking-department-setting">แผนกที่ต้องการตั้งค่า<select id="bookingDepartment" required disabled></select><small>“ทุกแผนกที่เปิดใช้งาน” มีผลเฉพาะแผนกในรายการปัจจุบัน ตรวจสอบค่าก่อนยืนยันบันทึกได้</small></label>
+        <fieldset id="bookingFields" class="settings-fields" disabled>
+        <label>สถานะการรับคิว<select id="bookingEnabled" required><option value="true">เปิดรับคิว</option><option value="false">ปิดรับคิว</option></select></label>
+        <label>เวลาเริ่มรับคิว<input id="startTime" type="time" required></label>
+        <label>เวลาสิ้นสุด<input id="endTime" type="time" required></label>
+        <label>ระยะเวลาต่อช่วง<select id="slotMinutes" required><option value="10">10 นาที</option><option value="15">15 นาที</option><option value="20">20 นาที</option><option value="30">30 นาที</option><option value="60">60 นาที</option></select></label>
+        <label>จำนวนคนต่อช่วง<input id="slotCapacity" type="number" min="1" max="100" required></label>
+        <label>เปิดให้จองภายใน (วันปฏิทิน)<input id="daysAhead" type="number" min="1" max="60" required><small>เช่น 5 คือ ตั้งแต่วันนี้ภายใน 5 วัน โดยแสดงเฉพาะวันให้บริการ</small></label>
+        <fieldset><legend>วันให้บริการ</legend><p id="weekdayHint" class="field-hint" hidden>วันให้บริการต่างกัน กรุณาเลือกวันสำหรับทุกแผนกใหม่</p><div class="weekday-options" id="weekdays"><label><input type="checkbox" value="1"> จันทร์</label><label><input type="checkbox" value="2"> อังคาร</label><label><input type="checkbox" value="3"> พุธ</label><label><input type="checkbox" value="4"> พฤหัสบดี</label><label><input type="checkbox" value="5"> ศุกร์</label><label><input type="checkbox" value="6"> เสาร์</label><label><input type="checkbox" value="0"> อาทิตย์</label></div></fieldset>
+        <div class="settings-form-actions"><button type="submit">ตรวจสอบก่อนบันทึก</button><small>ค่าที่บันทึกมีผลกับหน้าจองคิวทันที</small></div>
+        </fieldset>
+      </form>
+      <details id="bookingComparison" hidden><summary>ดูค่าปัจจุบันแยกตามแผนก</summary><div class="settings-table-wrap"><table><thead><tr><th>แผนก</th><th>การรับคิวปัจจุบัน</th></tr></thead><tbody id="bookingComparisonRows"></tbody></table></div></details>
+    </section>
+
+    <section class="settings-panel" id="operations">
+      <div class="settings-panel-head"><div><p>ข้อมูลและข้อจำกัด</p><h2>การตั้งค่าทั่วไป</h2></div><span class="status-pill on" id="systemStatus">ระบบพร้อมใช้งาน</span></div>
+      <form id="systemSettingsForm" class="settings-form grouped-settings">
+        <div class="setting-group hospital-settings"><div class="setting-group-title"><strong>ข้อมูลโรงพยาบาล</strong><small>ข้อมูลที่ใช้แสดงในระบบและช่องทางติดต่อ</small></div><div class="setting-group-fields">
+          <label>ชื่อโรงพยาบาล<input id="hospitalName" maxlength="150" required></label>
+          <label>เบอร์โทรศัพท์<input id="hospitalPhone" maxlength="25" required></label>
+        </div></div>
+        <div class="setting-group booking-limit-settings"><div class="setting-group-title"><strong>ข้อจำกัดการจอง</strong><small>จำกัดจำนวนการจองของเลขบัตรประชาชนเดียวกันในหนึ่งวัน</small></div><div class="setting-group-fields">
+          <label>จำนวนคิวสูงสุดต่อผู้ป่วยต่อวัน<input id="maxPatientBookings" type="number" min="1" max="20" required></label>
+          <label>ข้อความเมื่อปิดรับคิว<input id="bookingClosedMessage" maxlength="200" required></label>
+        </div></div>
+        <div class="setting-group checkin-settings"><div class="setting-group-title"><strong>การเช็กอินที่ตู้ Kiosk</strong><small>กำหนดเวลาและรัศมีสำหรับตู้ที่ลงทะเบียนแล้ว ไม่เปิดให้ผู้ป่วยเช็กอินผ่านเว็บ</small></div><div class="setting-group-fields three-columns">
+          <label>สถานะเช็กอินที่ตู้<select id="checkinEnabled"><option value="true">เปิดใช้งาน</option><option value="false">ปิดใช้งาน</option></select></label>
+          <label>เช็กอินก่อนนัดได้ (นาที)<input id="checkinEarlyMinutes" type="number" min="0" max="720" required></label>
+          <label>รัศมีเช็กอิน (เมตร)<input id="checkinRadiusMeters" type="number" min="25" max="5000" required></label>
+        </div></div>
+        <div class="settings-form-actions"><button type="submit">บันทึกการตั้งค่าทั่วไป</button><small>ค่าขีดจำกัดและการเช็กอินมีผลทันที</small></div>
+      </form>
+    </section>
+
+    <section class="settings-panel" id="displaySettings" hidden>
+      <div class="settings-panel-head"><div><p>สื่อและการประกาศ</p><h2>หน้าจอคิวและเสียง</h2></div><a href="../display.html" target="_blank" rel="noopener">เปิดหน้าจอคิว ↗</a></div>
+      <form id="soundSettingsForm" class="settings-form">
+        <label>จำนวนครั้งที่ประกาศเสียง<select id="announcementRepeats" disabled><option value="1">1 ครั้ง</option><option value="2">2 ครั้ง</option><option value="3">3 ครั้ง</option></select><small>เสียงภาษาไทยเรียกซ้ำต่อการเรียกหนึ่งคิว</small></label>
+        <div class="settings-form-actions"><button type="submit" disabled>บันทึกเสียงเรียกคิว</button><small>หน้าจอคิวจะรับค่าใหม่ภายใน 1 นาที</small></div>
+      </form>
+      <div id="videoSettingsPanel" class="video-manager">
+        <div class="settings-panel-head"><div><h3>วิดีโอความรู้</h3><p>จัดการสื่อ YouTube และ MP4 ที่เล่นบนหน้าจอคิว</p></div><div class="video-head-actions"><a class="table-action" href="staff.html#videoSettingsPanel">อัปโหลด MP4 →</a><span id="videoStatus" class="status-pill">กำลังโหลด…</span></div></div>
+        <form id="videoSettingsForm" class="settings-form">
+          <label>ชื่อวิดีโอ<input id="videoTitle" maxlength="180" required placeholder="เช่น การป้องกันโรคเบาหวาน"></label>
+          <label>ลิงก์ YouTube<input id="youtubeUrl" type="url" required placeholder="https://www.youtube.com/watch?v=..."></label>
+          <div class="settings-form-actions"><button type="submit">+ เพิ่ม YouTube</button></div>
+        </form>
+        <p id="videoError" role="alert" hidden></p><button id="reloadVideos" class="table-action" type="button" hidden>โหลดวิดีโออีกครั้ง</button>
+        <div class="settings-table-wrap"><table><thead><tr><th>ชื่อวิดีโอ</th><th>สถานะ</th><th>จัดการ</th></tr></thead><tbody id="videoRows"></tbody></table></div>
+        <div id="videoPreviewWrap" class="video-preview" hidden><button id="closeVideoPreview" class="table-action" type="button">ปิดตัวอย่าง</button><iframe id="videoPreview" title="ตัวอย่างวิดีโอ YouTube" allow="autoplay; encrypted-media" allowfullscreen></iframe></div>
+      </div>
+    </section>
+
+    <section class="settings-panel" id="departments">
+      <div class="settings-panel-head"><div><p>โครงสร้างบริการ</p><h2>จัดการแผนก</h2></div><span class="status-pill" id="departmentSummary">—</span></div>
+      <form id="departmentForm" class="department-create"><label>ชื่อแผนก<input id="departmentName" maxlength="120" placeholder="เช่น จักษุ" required></label><label>รหัสแผนก<input id="departmentCode" maxlength="10" pattern="[A-Za-z0-9_-]{2,10}" placeholder="เช่น EYE" required></label><button type="submit">+ เพิ่มแผนก</button></form>
+      <div class="settings-table-wrap"><table><thead><tr><th>ชื่อแผนก</th><th>รหัส</th><th>สถานะ</th><th>จัดการ</th></tr></thead><tbody id="departmentRows"></tbody></table></div>
+    </section>
+
+    <section class="settings-links"><a href="staff.html"><strong>บัญชีเจ้าหน้าที่และสิทธิ์</strong><span>เพิ่มบัญชี กำหนดสิทธิ์ เปลี่ยนรหัสผ่าน และดูประวัติ →</span></a><a href="#displaySettings"><strong>หน้าจอคิวและเสียง</strong><span>ตั้งค่าเสียงและจัดการวิดีโอในหมวดเดียว →</span></a></section>
+    </div>
+    </div>
+  </main>
+  <dialog id="bookingReview" aria-labelledby="bookingReviewTitle">
+    <h2 id="bookingReviewTitle">ตรวจสอบการตั้งค่าคิว</h2><p id="bookingReviewScope"></p>
+    <h3>ค่าใหม่ที่จะใช้</h3><p id="bookingReviewValues" class="settings-notice"></p>
+    <div class="settings-table-wrap"><table><thead><tr><th>แผนกที่ได้รับผล</th><th>ค่าปัจจุบัน</th></tr></thead><tbody id="bookingReviewRows"></tbody></table></div>
+    <p id="bookingReviewError" role="alert" hidden></p>
+    <div class="review-actions"><button id="cancelBookingReview" class="table-action" type="button">กลับไปแก้ไข</button><button id="confirmBookingSettings" type="button">ยืนยันบันทึก</button></div>
+  </dialog>
+  <dialog id="videoEditDialog" aria-labelledby="videoEditTitle">
+    <form id="videoEditForm" class="video-edit-form">
+      <input id="videoEditId" type="hidden">
+      <div class="dialog-heading"><div><p>วิดีโอความรู้</p><h2 id="videoEditTitle">แก้ไขรายละเอียดวิดีโอ</h2></div><button id="closeVideoEdit" class="table-action" type="button" aria-label="ปิด">ปิด</button></div>
+      <label>ชื่อวิดีโอ<input id="videoEditName" maxlength="180" required></label>
+      <label>แผนกที่แสดง<select id="videoEditDepartments" multiple size="5"></select><small>ไม่เลือกแผนก หมายถึงแสดงทุกแผนก</small></label>
+      <div class="video-edit-dates"><label>เริ่มเผยแพร่<input id="videoEditStartsAt" type="datetime-local"></label><label>สิ้นสุดการเผยแพร่<input id="videoEditEndsAt" type="datetime-local"></label><label>ลำดับการแสดง<input id="videoEditOrder" type="number" min="1" step="1" inputmode="numeric" required><small>1 คือเล่นก่อน ลำดับอื่นเลื่อนให้อัตโนมัติ</small></label></div>
+      <div class="review-actions"><button id="cancelVideoEdit" class="table-action" type="button">ยกเลิก</button><button type="submit">บันทึกรายละเอียด</button></div>
+    </form>
+  </dialog>
+  <div id="toast" class="settings-toast" role="status"></div><script src="settings.js?v=15"></script>
+</body></html>

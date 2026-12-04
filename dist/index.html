@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="th" class="booking-page patient-page">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#102c4c"><link rel="icon" href="assets/ctr-moph.png">
+  <meta name="description" content="จองคิวโรงพยาบาลจัตุรัส เลือกวันนัด กรอกข้อมูล และรับหมายเลขคิว">
+  <title>จองคิวพบแพทย์ — โรงพยาบาลจัตุรัส</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="patient.css?v=7">
+  <link rel="stylesheet" href="theme.css?v=5-formal-navy">
+</head>
+<body>
+  <a class="skip-link" href="#main">ข้ามไปเนื้อหา</a>
+  <header class="site-header"><div class="header-inner"><a class="brand" href="index.html"><img class="brand-mark hospital-logo" width="80" height="80" src="assets/ctr-moph.png" alt="โลโก้โรงพยาบาลจัตุรัส"><span><strong>โรงพยาบาลจัตุรัส</strong><small>บริการจองคิวออนไลน์</small></span></a><a class="help-link" href="tel:044851200"><span>ต้องการความช่วยเหลือ</span><strong>โทร 044-851-200</strong></a></div></header>
+  <div class="patient-tools"><nav class="service-nav" aria-label="บริการผู้ป่วย"><a href="index.html" aria-current="page">จองคิวพบแพทย์</a><a href="checkin.html">วิธีเช็กอินที่ตู้ Kiosk</a></nav></div>
+  <main id="main" class="patient-main" tabindex="-1">
+    <div class="page-heading"><p class="eyebrow">นัดหมายล่วงหน้า</p><h1>จองคิวพบแพทย์</h1><p>ทำทีละขั้นตอน ญาติหรือผู้ดูแลช่วยจองให้ได้</p></div>
+    <aside class="journey-guide" aria-labelledby="bookingGuideHeading">
+      <span class="guide-mark" aria-hidden="true">✓</span>
+      <h2 id="bookingGuideHeading">เตรียมข้อมูลก่อนจอง</h2>
+      <ul><li>ชื่อและนามสกุลผู้ป่วย</li><li>เลขบัตรประชาชน 13 หลัก</li><li>อาการหรือเรื่องที่ต้องการพบแพทย์</li></ul>
+      <div class="guide-help"><span>ต้องการให้เจ้าหน้าที่ช่วย?</span><a href="tel:044851200">โทร 044-851-200 ↗</a></div>
+    </aside>
+    <div id="bookingFlow">
+      <ol class="step-progress" aria-label="ขั้นตอนการจองคิว"><li aria-current="step"><span class="step-number">1</span><span>เลือกวันนัด</span></li><li><span class="step-number">2</span><span>ข้อมูลผู้ป่วย</span></li><li><span class="step-number">3</span><span>ยืนยันการจอง</span></li></ol>
+      <form class="patient-card" id="bookingForm" novalidate>
+        <section class="booking-step" data-step="0" aria-labelledby="scheduleHeading">
+          <p class="step-caption">ขั้นตอนที่ 1 จาก 3</p><h2 id="scheduleHeading" tabindex="-1">เลือกแผนกและวันนัด</h2>
+          <fieldset class="field-group" id="departmentGroup" aria-describedby="departmentError"><legend>ต้องการพบแพทย์แผนกไหน</legend>
+            <div class="choice-grid departments">
+              <label class="choice"><input type="radio" name="department" value="อายุรกรรม" required><span><strong>อายุรกรรม</strong><small>โรคทั่วไปในผู้ใหญ่</small></span></label>
+              <label class="choice"><input type="radio" name="department" value="กุมารเวชกรรม"><span><strong>กุมารเวชกรรม</strong><small>ตรวจรักษาเด็ก</small></span></label>
+              <label class="choice"><input type="radio" name="department" value="ศัลยกรรมกระดูก"><span><strong>ศัลยกรรมกระดูก</strong><small>กระดูกและข้อ</small></span></label>
+              <label class="choice"><input type="radio" name="department" value="สูติ-นรีเวช"><span><strong>สูติ-นรีเวช</strong><small>สุขภาพสตรีและครรภ์</small></span></label>
+              <label class="choice"><input type="radio" name="department" value="หู คอ จมูก"><span><strong>หู คอ จมูก</strong><small>ตรวจหู คอ และจมูก</small></span></label>
+              <label class="choice"><input type="radio" name="department" value="ทันตกรรม"><span><strong>ทันตกรรม</strong><small>ฟันและช่องปาก</small></span></label>
+            </div><p class="field-error" id="departmentError"></p>
+          </fieldset>
+          <div class="field-group schedule-picker"><label id="datePickerLabel">วันที่มีช่วงเวลาว่าง</label><input id="date" name="date" type="hidden" required><div class="date-strip" id="dateOptions" role="radiogroup" aria-labelledby="datePickerLabel"></div><p id="selectedDateText" class="selected-date" aria-live="polite"></p><p class="field-error" id="dateError"></p></div>
+          <fieldset class="field-group" id="timeGroup" tabindex="-1" aria-describedby="timeError"><legend>ช่วงเวลา</legend><p class="availability-status" id="availabilityStatus" role="status">กรุณาเลือกแผนกเพื่อดูช่วงเวลาว่าง</p><div class="times" id="timeOptions"></div><p class="field-error" id="timeError"></p></fieldset>
+        </section>
+        <section class="booking-step" data-step="1" aria-labelledby="patientHeading" hidden>
+          <p class="step-caption">ขั้นตอนที่ 2 จาก 3</p><h2 id="patientHeading" tabindex="-1">กรอกข้อมูลผู้ป่วย</h2><p class="appointment-note" id="selectedAppointment"></p>
+          <div class="field-group"><label for="patientName">ชื่อและนามสกุลผู้ป่วย</label><input id="patientName" name="patientName" autocomplete="name" maxlength="180" placeholder="เช่น สมชาย ใจดี" required aria-describedby="nameError"><p class="field-error" id="nameError"></p></div>
+          <div class="field-group"><label for="patientIdentifier">เลขบัตรประชาชนของผู้ป่วย 13 หลัก</label><p class="field-hint" id="identifierHelp">ใช้เลขบัตรของผู้ป่วยจองคิว และนำบัตรมาเช็กอินที่ตู้ Kiosk ในวันนัด</p><input type="hidden" name="patientIdentifierType" value="national_id"><input id="patientIdentifier" name="patientIdentifier" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" maxlength="25" placeholder="กรอกเลขบัตรประชาชน 13 หลัก" required aria-describedby="identifierHelp identifierError"><p class="field-error" id="identifierError"></p></div>
+          <div class="field-group"><label for="symptoms">มาพบแพทย์เรื่องอะไร</label><p class="field-hint" id="symptomsHint">บอกอาการสั้น ๆ เช่น ปวดเข่า หรือมาตามนัด</p><textarea id="symptoms" name="symptoms" rows="3" maxlength="500" required aria-describedby="symptomsHint symptomsError"></textarea><p class="field-error" id="symptomsError"></p></div>
+        </section>
+        <section class="booking-step" data-step="2" aria-labelledby="reviewHeading" hidden>
+          <p class="step-caption">ขั้นตอนที่ 3 จาก 3</p><h2 id="reviewHeading" tabindex="-1">ตรวจสอบก่อนยืนยัน</h2><p class="field-hint">ยังไม่ได้จองคิว กรุณาตรวจข้อมูลด้านล่าง</p>
+          <div class="review-block"><div class="review-heading"><h3>วันนัดของท่าน</h3><button type="button" data-edit-step="0">แก้ไขวันนัด</button></div><dl class="review-list"><div><dt>แผนก</dt><dd id="reviewDepartment"></dd></div><div><dt>วันที่</dt><dd id="reviewDate"></dd></div><div><dt>เวลา</dt><dd id="reviewTime"></dd></div></dl></div>
+          <div class="review-block"><div class="review-heading"><h3>ข้อมูลผู้ป่วย</h3><button type="button" data-edit-step="1">แก้ไขข้อมูล</button></div><dl class="review-list"><div><dt>ชื่อผู้ป่วย</dt><dd id="reviewName"></dd></div><div><dt>เลขบัตรประชาชน</dt><dd id="reviewIdentifier"></dd></div><div><dt>เรื่องที่พบแพทย์</dt><dd id="reviewSymptoms"></dd></div></dl></div>
+          <p class="gentle-note">เมื่อตรวจข้อมูลถูกต้องแล้ว กด “ยืนยันการจองคิว” เพียงครั้งเดียว</p>
+        </section>
+        <p class="error-banner" id="bookingError" role="alert" tabindex="-1" hidden></p>
+        <div class="form-actions"><button id="previousStep" class="secondary-button" type="button" hidden>ย้อนกลับ</button><button id="nextStep" class="primary-button" type="button">ถัดไป: ข้อมูลผู้ป่วย <span aria-hidden="true">→</span></button><button id="confirmBooking" class="primary-button submit-button" type="submit" hidden>ยืนยันการจองคิว</button></div>
+      </form>
+    </div>
+    <section id="confirmation" class="patient-card success-card" aria-labelledby="confirmationHeading" hidden><div class="success-icon" aria-hidden="true">✓</div><h2 id="confirmationHeading" tabindex="-1">จองคิวสำเร็จแล้ว</h2><p>จดเลขคิวหรือถ่ายภาพหน้าจอนี้ไว้</p><div class="queue-ticket"><p>หมายเลขคิวของท่าน</p><strong id="queueNumber"></strong><h3 id="confirmDept"></h3><p id="confirmDate"></p><p id="confirmTime"></p></div><div class="next-instruction"><h3>วันนัดต้องทำอย่างไร</h3><p>มาถึงก่อนเวลานัด 15 นาที พร้อมบัตรประชาชน แล้วแจ้งมาถึงที่ตู้ Kiosk ของโรงพยาบาล หากใช้ตู้ไม่ได้ให้ติดต่อเจ้าหน้าที่ประชาสัมพันธ์</p></div><div class="success-actions"><button type="button" class="secondary-button" id="printTicket">พิมพ์ใบนัด</button><a class="secondary-button" href="checkin.html">ดูวิธีเช็กอินที่ตู้ Kiosk</a><button class="plain-button done-button" type="button">จองให้ผู้ป่วยคนอื่น</button></div><p class="next-patient-note" id="nextPatientCountdown" hidden></p></section>
+    <div class="support-note"><strong>ไม่แน่ใจหรือจองไม่สำเร็จ?</strong><a href="tel:044851200">โทรสอบถาม 044-851-200</a></div>
+    <noscript><p class="error-banner">กรุณาเปิด JavaScript เพื่อจองคิว หรือโทร 044-851-200 ให้เจ้าหน้าที่ช่วยเหลือ</p></noscript>
+  </main>
+  <footer class="site-footer"><strong>โรงพยาบาลจัตุรัส</strong><p>เลขที่ 9 หมู่ 7 ถนนชัยภูมิ–สีคิ้ว ตำบลหนองบัวใหญ่<br>อำเภอจัตุรัส จังหวัดชัยภูมิ 36130</p><a class="emergency-link" href="tel:1669">กรณีเจ็บป่วยฉุกเฉิน โทร 1669</a></footer>
+  <script src="patient.js?v=15-format-only-id"></script>
+</body>
+</html>

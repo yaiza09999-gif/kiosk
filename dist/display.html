@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="th" class="display-page">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#102c4c"><link rel="icon" href="assets/ctr-moph.png">
+  <title>หน้าจอคิว — โรงพยาบาลจัตุรัส</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&family=Manrope:wght@600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css?v=15">
+  <link rel="stylesheet" href="theme.css?v=5-formal-navy">
+</head>
+<body>
+  <header>
+    <div class="identity"><span><img class="hospital-logo" width="80" height="80" src="assets/ctr-moph.png" alt="โลโก้โรงพยาบาลจัตุรัส"></span><div><strong>โรงพยาบาลจัตุรัส</strong><small id="displayDepartmentName">ระบบแสดงคิวผู้ป่วย</small></div></div>
+    <div class="display-controls"><label class="display-department-picker">หน้าจอแผนก<select id="displayDepartment" disabled><option value="">กำลังโหลดแผนก…</option></select></label><button id="enableQueueSound" type="button" aria-pressed="false" disabled>กำลังเตรียมเสียง…</button></div>
+    <div class="clock"><strong id="clock">--:--</strong><span id="date"></span></div>
+  </header>
+  <div id="displayConnection" class="display-connection" data-state="loading">
+    <span id="displayConnectionText" role="status">กำลังเชื่อมต่อหน้าจอคิว…</span>
+    <span id="displayLastUpdated"></span>
+    <button id="retryDisplay" type="button" hidden>ลองเชื่อมต่ออีกครั้ง</button>
+  </div>
+  <main>
+    <section class="current">
+      <div id="queueView" class="queue-view"><p>หมายเลขคิวที่เรียก</p><strong id="currentQueue">---</strong><h1 id="currentDepartment">กรุณารอเรียกคิว</h1></div>
+      <div id="videoView" class="video-view" hidden>
+        <iframe id="educationVideo" title="วิดีโอความรู้เพื่อสุขภาพ" allow="autoplay; encrypted-media; picture-in-picture" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>
+        <video id="localEducationVideo" muted playsinline controls hidden></video>
+        <div id="videoFallback" class="video-fallback"><b>สาระสุขภาพจากโรงพยาบาลจัตุรัส</b><strong>ดูแลสุขภาพ ลดหวาน มัน เค็ม</strong><span>กรุณาให้ผู้ดูแลระบบตั้งค่าลิงก์ YouTube สำหรับหน้าจอคิว</span></div>
+        <p>วิดีโอความรู้เพื่อสุขภาพ</p>
+        <div id="videoQueueBanner" class="video-queue-banner"><span>คิวที่กำลังเรียก</span><strong id="videoQueue">---</strong><b id="videoDepartment">กรุณารอเรียกคิว</b></div>
+      </div>
+    </section>
+    <aside>
+      <div class="aside-head upcoming-head"><span>คิวถัดไป</span><small>UP NEXT</small></div>
+      <div id="upcomingQueues" class="recent upcoming"><p class="empty">ยังไม่มีคิวรอตรวจ</p></div>
+      <div class="aside-head history-head"><span>คิวที่เรียกก่อนหน้า</span><small>CALL HISTORY</small></div>
+      <div id="recentQueues" class="recent history"><p class="empty">ยังไม่มีการเรียกคิว</p></div>
+      <div class="help"><strong>กรุณาเตรียมบัตรประชาชน</strong><span>และเข้ารับบริการเมื่อได้ยินหมายเลขคิวของท่าน</span></div>
+    </aside>
+  </main>
+  <footer><span>เลขที่ 9 หมู่ 7 ถนนชัยภูมิ–สีคิ้ว ตำบลหนองบัวใหญ่ อำเภอจัตุรัส จังหวัดชัยภูมิ 36130</span><strong>โทร 044-851-200</strong></footer>
+  <script src="app.js?v=32"></script>
+</body>
+</html>
