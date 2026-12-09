@@ -9,7 +9,7 @@ export const kioskTicket = ({ queueNumber, department, departmentCode, date, tim
   appointmentTime: String(time).slice(0, 5), status, issuedAt: new Date().toISOString(), timezone: 'Asia/Bangkok'
 });
 
-export function createKioskRouter({ pool, getBookingSettings, getSystemSettings, slotsFromSettings, bookingDateAllowed, bookAppointment, checkIn, queueDisplay }) {
+export function createKioskRouter({ pool, getBookingSettings, getHospitalHolidays, getSystemSettings, slotsFromSettings, bookingDateAllowed, bookAppointment, checkIn, queueDisplay, publishQueueEvent }) {
   const router = express.Router();
   router.use(requireKiosk());
   router.use(createRateLimiter({ name: 'kiosk-device', limit: process.env.KIOSK_RATE_LIMIT || 120, windowMs: 60000, key: req => req.kiosk.id }));
@@ -19,7 +19,7 @@ export function createKioskRouter({ pool, getBookingSettings, getSystemSettings,
     if (!configured || Array.isArray(configured) || typeof configured !== 'object' || Object.entries(configured).some(([key, value]) => !['OPD','RX','PT','TH'].includes(key) || typeof value !== 'string' || !/^[A-Z0-9_-]{2,10}$/.test(value))) throw new Error('Invalid map');
     departmentMap = configured;
   } catch { console.error('Invalid KIOSK_DEPARTMENT_MAP: registration booking disabled'); }
-  router.use('/registration', createRegistrationRouter({ pool, getBookingSettings, getSystemSettings, slotsFromSettings, bookingDateAllowed, bookAppointment, checkIn, departmentMap, triageApproved: process.env.KIOSK_TRIAGE_APPROVED === '1' }));
+  router.use('/registration', createRegistrationRouter({ pool, getBookingSettings, getHospitalHolidays, getSystemSettings, slotsFromSettings, bookingDateAllowed, bookAppointment, checkIn, publishQueueEvent, departmentMap, triageApproved: process.env.KIOSK_TRIAGE_APPROVED === '1' }));
   const read = requireKioskPermission('read');
   // Express 4 does not forward rejected promises from async handlers automatically.
   const safe = handler => (req, res, next) => Promise.resolve(handler(req, res, next)).catch(error => {
@@ -50,9 +50,10 @@ export function createKioskRouter({ pool, getBookingSettings, getSystemSettings,
     const [department] = await connection.query('SELECT id,name,code FROM departments WHERE code=? AND is_active=1', [code]);
     if (!department) return res.status(404).json({ code: 'DEPARTMENT_UNAVAILABLE', error: 'ไม่พบแผนกที่เปิดรับจอง' });
     const settings = await getBookingSettings(connection, department.id);
+    const holidays = getHospitalHolidays ? await getHospitalHolidays(connection) : [];
     const [clock] = await connection.query("SELECT DATE_FORMAT(CURRENT_DATE,'%Y-%m-%d') today");
     const system = await getSystemSettings(connection);
-    if (!settings.bookingEnabled || !bookingDateAllowed(settings, date, clock.today)) return res.json({ department, date, closed: true, capacity: settings.slotCapacity, slots: [], settings });
+    if (!settings.bookingEnabled || !bookingDateAllowed(settings, date, clock.today, holidays)) return res.json({ department, date, closed: true, capacity: settings.slotCapacity, slots: [], settings });
     const rows = await connection.query("SELECT TIME_FORMAT(appointment_time,'%H:%i') time,COUNT(*) booked FROM appointments WHERE department_id=? AND appointment_date=? AND status<>'cancelled' GROUP BY appointment_time", [department.id, date]);
     const counts = new Map(rows.map(row => [row.time, Number(row.booked)]));
     res.json({ department, date, closed: false, capacity: settings.slotCapacity, slots: slotsFromSettings(settings).map(slot => ({ ...slot, available: Math.max(0, settings.slotCapacity - (counts.get(slot.value) || 0)) })), settings, hospitalName: system.hospitalName });

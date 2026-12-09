@@ -113,5 +113,96 @@ test('booking and operations review regressions', async t => {
       const called = await request('/api/admin/queue/next/call', { method: 'POST', body: { departmentId: 1 } });
       assert.equal((await request('/api/queue-display?department=MED')).current.queue_number, called.queueNumber);
     });
+    await t.test('dashboard uses server calendar date by default and rejects malformed dates', async () => {
+      const todayDashboard = await request('/api/admin/dashboard');
+      assert.equal(todayDashboard.date, clock.today);
+      await request('/api/admin/dashboard?date=not-a-date', { expected: 400 });
+      await request('/api/admin/dashboard?date=2026-02-31', { expected: 400 });
+    });
+    await t.test('holidays, lunch break, department rename, display announcement, kiosk devices and system status work end-to-end', async () => {
+      await reset(10);
+      await request('/api/admin/departments/1', { method: 'PATCH', body: { isActive: true } });
+      // 1) Lunch break excludes 12:00-13:00 slots while allowing morning and afternoon.
+      await request('/api/admin/booking-settings', { method: 'PATCH', body: { departmentId: 1, bookingEnabled: true, slotCapacity: 5, startTime: '08:00', endTime: '15:00', breakStart: '12:00', breakEnd: '13:00', slotMinutes: 60, daysAhead: 10, weekdays: [0,1,2,3,4,5,6] } });
+      await request('/api/admin/booking-settings', { method: 'PATCH', body: { departmentId: 1, bookingEnabled: true, slotCapacity: 5, startTime: '08:00', endTime: '15:00', breakStart: '13:00', breakEnd: '12:00', slotMinutes: 60, daysAhead: 10, weekdays: [0,1,2,3,4,5,6] }, expected: 400 });
+      const avail = await request(`/api/availability?department=${encodeURIComponent('อายุรกรรม')}&date=${clock.tomorrow}`);
+      assert.deepEqual(avail.slots.map(s => s.value), ['08:00','09:00','10:00','11:00','13:00','14:00']);
+      await request('/api/appointments', { method: 'POST', body: payload({ date: clock.tomorrow, time: '12:00' }), expected: 400 });
+      // 2) Hospital holidays block availability and booking, then deleting restores booking.
+      const addedHoliday = await request('/api/admin/holidays', { method: 'POST', body: { date: clock.tomorrow, name: 'วันหยุดทดสอบ' }, expected: 201 });
+      assert.equal(addedHoliday.rows.length, 1);
+      assert.equal((await request(`/api/availability?department=${encodeURIComponent('อายุรกรรม')}&date=${clock.tomorrow}`)).closed, true);
+      await request('/api/appointments', { method: 'POST', body: payload({ date: clock.tomorrow, time: '09:00' }), expected: 400 });
+      await request('/api/admin/holidays/' + clock.tomorrow, { method: 'DELETE' });
+      assert.equal((await request(`/api/availability?department=${encodeURIComponent('อายุรกรรม')}&date=${clock.tomorrow}`)).closed, undefined);
+      // 3) Rename department works for admin and rejects duplicate names.
+      const renamed = await request('/api/admin/departments/1', { method: 'PATCH', body: { name: 'อายุรกรรมทั่วไป' } });
+      assert.equal(renamed.name, 'อายุรกรรมทั่วไป');
+      await request('/api/admin/departments/1', { method: 'PATCH', body: { name: 'กุมารเวชกรรม' }, expected: 409 });
+      await request('/api/admin/departments/1', { method: 'PATCH', body: { name: 'อายุรกรรม' } });
+      // 4) Display announcement and video delay persist in public settings.
+      await request('/api/admin/announcement-settings', { method: 'PATCH', body: { announcementRepeats: 2, displayVideoDelaySeconds: 20, displayAnnouncement: 'ประกาศทดสอบระบบ' } });
+      const pub = await request('/api/public-settings');
+      assert.equal(pub.announcementRepeats, 2);
+      assert.equal(pub.displayVideoDelaySeconds, 20);
+      assert.equal(pub.displayAnnouncement, 'ประกาศทดสอบระบบ');
+      // 5) Kiosk devices list hides tokenHash and toggles enabled/trustedCheckin.
+      const devices = await request('/api/admin/kiosk-devices');
+      assert.equal(devices.devices.length, 1);
+      assert.equal(Object.hasOwn(devices.devices[0], 'tokenHash'), false);
+      const toggled = await request('/api/admin/kiosk-devices/test-kiosk', { method: 'PATCH', body: { trustedCheckin: true } });
+      assert.equal(toggled.device.trustedCheckin, true);
+      // 6) System status returns live health summary, and voice cache clearing works cleanly.
+      const health = await request('/api/admin/system-status');
+      assert.equal(health.ok, true); assert.equal(health.database, 'connected'); assert.equal(health.kiosks.total, 1);
+      const receptionLogin = await request('/api/admin/login', { method: 'POST', body: { username: 'test_reception', password } });
+      const receptionResp = await fetch(origin + '/api/admin/voice-cache/clear', { method: 'POST', headers: { Authorization: `Bearer ${receptionLogin.token}` } });
+      assert.equal(receptionResp.status, 403);
+      const cleared = await request('/api/admin/voice-cache/clear', { method: 'POST' });
+      assert.equal(cleared.ok, true);
+      assert.equal(typeof cleared.clearedFiles, 'number');
+    });
+    await t.test('recall current queue and skip queue work atomically', async () => {
+      await reset(10);
+      await request('/api/admin/departments/1', { method: 'PATCH', body: { isActive: true } });
+      await request('/api/admin/queue/current/recall', { method: 'POST', body: { departmentId: 1 }, expected: 404 });
+      const created = await book(payload({ department: 'อายุรกรรม', date: clock.today, time: '09:00', patientIdentifierType: 'national_id', patientIdentifier: '1234567890123' }));
+      const [firstAppt] = await db.query('SELECT id FROM appointments ORDER BY id DESC LIMIT 1');
+      const apptId = firstAppt.id;
+      await changeStatus(apptId, 'checked_in');
+      await request('/api/admin/queue/next/call', { method: 'POST', body: { departmentId: 1 } });
+      const recalled = await request('/api/admin/queue/current/recall', { method: 'POST', body: { departmentId: 1 } });
+      assert.equal(recalled.queueNumber, created.queueNumber);
+      assert.equal(recalled.callCount, 2);
+      const skipped = await request(`/api/admin/appointments/${apptId}/skip`, { method: 'POST', body: { departmentId: 1 } });
+      assert.equal(skipped.ok, true);
+      await request(`/api/admin/appointments/${apptId}/skip`, { method: 'POST', body: { departmentId: 1 }, expected: 409 });
+    });
+    await t.test('kiosk screening quiz can be customized, validated and reset', async () => {
+      const initial = await request('/api/admin/kiosk-quiz');
+      assert.equal(initial.isCustom, false);
+      assert.ok(initial.quiz?.symptoms?.choices?.length > 0);
+      await request('/api/admin/kiosk-quiz', { method: 'PUT', body: { quiz: { symptoms: { question: 'คำถาม?', choices: [{ label: 'ผิดปลายทาง', next: 'UNKNOWN_NODE' }] } } }, expected: 400 });
+      const customQuiz = {
+        symptoms: {
+          question: 'วันนี้มาตรวจอะไรครับ?',
+          choices: [
+            { label: 'ตรวจโรคทั่วไป', short: 'โรคทั่วไป', next: 'MED' },
+            { label: 'ฉุกเฉินเร่งด่วน', short: 'ฉุกเฉิน', next: 'ER', urgent: true }
+          ]
+        }
+      };
+      const saved = await request('/api/admin/kiosk-quiz', { method: 'PUT', body: { quiz: customQuiz } });
+      assert.equal(saved.ok, true);
+      assert.equal(saved.isCustom, true);
+      assert.equal(saved.quiz.symptoms.question, 'วันนี้มาตรวจอะไรครับ?');
+      const loaded = await request('/api/admin/kiosk-quiz');
+      assert.equal(loaded.isCustom, true);
+      assert.equal(loaded.quiz.symptoms.choices.length, 2);
+      const resetRes = await request('/api/admin/kiosk-quiz', { method: 'DELETE' });
+      assert.equal(resetRes.ok, true);
+      assert.equal(resetRes.isCustom, false);
+      assert.ok(resetRes.quiz.symptoms.choices.length >= 5);
+    });
   } finally { await fixture.close(); }
 });

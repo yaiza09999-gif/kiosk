@@ -27,16 +27,17 @@
     async getConfig() {
       if (mode === 'mock') return { triageApproved: true, departments: [] };
       const response = await fetch(`${config.baseUrl}/config`, { cache: 'no-store', signal: AbortSignal.timeout(config.timeoutMs ?? 10000) });
-      if (!response.ok) throw new Error('api_not_configured');
-      return response.json();
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw Object.assign(new Error(result.error || 'api_not_configured'), { code: result.code, status: response.status });
+      return result;
     },
     async getAppointments(patientId, scope = 'today') {
       if (mode === 'mock') return [];
       return (await request('/appointments/lookup', { patientId, scope })).rows;
     },
-    async saveVisitReason(patientId, reason) {
-      if (mode === 'mock') return { status: 'waiting_for_staff' };
-      return request('/visit-requests', { patientId, reason });
+    async saveVisitReason(patientId, reason, departmentCode = null) {
+      if (mode === 'mock') return { status: 'checked_in', queueNumber: '001', department: { code: departmentCode || 'MED', name: 'อายุรกรรม' } };
+      return request('/visit-requests', { patientId, reason, ...(departmentCode ? { departmentCode } : {}) });
     },
     async getAvailability(patientId, departmentCode) {
       return request('/availability', { patientId, departmentCode });
@@ -56,29 +57,24 @@
       if (!result.patientId || !result.reference) throw new Error('api_invalid_response');
       return result;
     },
-    async lookupPatient(key) {
+    async lookupPatient(key, cardName = null) {
       if (mode === 'mock') {
         if (params.has('none')) return null;
         return { patientId: 'DEMO-PATIENT-001', name: 'สมชาย ใจดี (ข้อมูลทดลอง)', hn: 'HN-DEMO' };
       }
-      const result = await request('/patients/lookup', { key });
+      const payload = cardName?.first ? { key, cardName: { first: cardName.first, last: cardName.last || '' } } : { key };
+      const result = await request('/patients/lookup', payload);
       return result.patient ?? null;
+    },
+    async updatePatientPhone(patientId, phone) {
+      if (mode === 'mock') return { ok: true, phone };
+      return request('/patients/phone', { patientId, phone });
     },
     async findExisting(data) {
       if (mode === 'mock') return params.has('dup') ? [{ patientId: 'DEMO-PATIENT-001', hn: 'HN-DEMO' }] : [];
       const result = await request('/patients/duplicate-check', { citizenId: data.citizenId });
       if (!Array.isArray(result.matches)) throw new Error('api_invalid_response');
       return result.matches;
-    },
-    async getBooking(key) {
-      if (mode === 'mock') {
-        const requested = params.has('ago') ? Number(params.get('ago')) : (params.has('late') ? 90 : 20);
-        const ago = Number.isFinite(requested) && requested >= 0 ? requested : 20;
-        return { queueNo: 'DEMO-A012', bookedAt: new Date(Date.now() - ago * 60000).toISOString() };
-      }
-      // Real mode uses explicit appointment selection + server check-in rules.
-      // Do not apply the prototype's 60 minutes since creation policy.
-      return null;
     },
     async createDepartmentBooking({ patientId, departmentCode, date, time, symptoms }) {
       if (!patientId || !departmentCode) throw new Error('booking_data_required');

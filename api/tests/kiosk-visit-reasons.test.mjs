@@ -51,5 +51,15 @@ test('patient-reported visit reasons are encrypted, authorized, idempotent and h
     const response = await post('/api/admin/new-registrations/' + pending.id + '/assign', { ...assignment, visitRequestId: pending.visitRequestId }, { Authorization: `Bearer ${admin}` }); assert.equal(response.status, 201);
     assert.equal((await (await list(admin)).json()).total, 0);
     const [history] = await db.query('SELECT COUNT(*) total FROM kiosk_visit_requests WHERE appointment_id IS NOT NULL'); assert.equal(history.total, 2);
+    // When departmentCode is provided by the kiosk screening quiz, issue a walk-in queue immediately.
+    const autoPatient = await register('0123456789038', 'AutoQueue');
+    assert.equal((await post(registration + '/visit-requests', { patientId: autoPatient.patientId, reason: 'Bad dept', departmentCode: 'bad code!' })).status, 400);
+    const autoQueued = await post(registration + '/visit-requests', { patientId: autoPatient.patientId, reason: '[แผนกแนะนำ: ทันตกรรม (DEN)] ปวดฟัน', departmentCode: 'DEN' });
+    assert.equal(autoQueued.status, 201);
+    const autoBody = await autoQueued.json();
+    assert.equal(autoBody.status, 'checked_in'); assert.equal(autoBody.queueNumber, '001'); assert.equal(autoBody.department.code, 'DEN');
+    const [autoAppt] = await db.query('SELECT status,queue_number,symptoms,checked_in_at FROM appointments WHERE id=?', [autoBody.appointmentId]);
+    assert.equal(autoAppt.status, 'checked_in'); assert.equal(autoAppt.queue_number, '001'); assert.ok(autoAppt.checked_in_at);
+    assert.equal((await post(registration + '/visit-requests', { patientId: autoPatient.patientId, reason: 'Duplicate', departmentCode: 'DEN' })).status, 409);
   } finally { await fixture.close(); }
 });

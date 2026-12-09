@@ -45,7 +45,7 @@ try{
   assert.equal(await page.evaluate(()=>window.HOSPITAL_API_CONFIG.allowMock),false);
   await page.locator('#old.active #found').waitFor({state:'visible'});
   assert.equal(reads,1);
-  assert.equal((await page.locator('#ph').inputValue()).replace(/\D/g,''),nationalId(11));
+  assert.equal((await page.locator('#ph').inputValue()).replace(/\D/g,''),'0910000077');
   assert.equal(await page.locator('#foundBookings .booking-summary-card').count(),1);
   const [startupPending]=await fixture.db.query('SELECT status FROM appointments');assert.equal(startupPending.status,'confirmed');
   console.log('PASS startup with an inserted card automatically loads history and bookings without check-in');
@@ -62,9 +62,12 @@ try{
   console.log('PASS insert card -> existing patient -> booking details -> confirmation; no automatic check-in');
   await page.locator('#appointments [data-go="home"]').click();await insert(12);
   await page.locator('#old.active #found').waitFor({state:'visible'});assert.equal(await page.locator('#foundBookings .booking-summary-card').count(),0);assert.equal(await page.locator('#yes').isEnabled(),true);
-  assert.equal((await page.locator('#ph').inputValue()).replace(/\D/g,''),nationalId(12));
+  assert.equal((await page.locator('#ph').inputValue()).replace(/\D/g,''),'0910000077');
   assert.equal(await page.locator('#new').isVisible(),false);console.log('PASS existing history without a booking does not create a duplicate registration');
   await page.locator('#yes').click(); await page.locator('#visitReason.active').waitFor();
+  await page.locator('[data-quiz-next="dentalDetail"]').click();
+  await page.locator('[data-quiz-next="DEN"]').first().click();
+  await page.locator('#visitReasonForm').waitFor({ state: 'visible' });
   await page.locator('#visitReasonText').fill('Synthetic returning patient reason');
   await page.locator('#visitReasonForm button[type="submit"]').click(); await page.locator('#done.active').waitFor();
   await page.locator('#done [data-go="home"]').click();

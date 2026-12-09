@@ -41,7 +41,7 @@ try {
   await page.locator('[name="citizenId"]').fill('0123456789016');
   assert.equal(await page.locator('[name="phone"], [name="maritalStatus"], [name="occupation"]').count(), 0);
   await page.locator('[name="addressDetail"]').fill('99 หมู่ที่ 1');
-  await page.locator('[name="fatherName"]').fill('ทดสอบ'); await page.locator('[name="motherName"]').fill('ทดสอบ');
+  assert.equal(await page.locator('[name="fatherName"], [name="motherName"]').count(), 0);
   assert.deepEqual(errors, []);
   assert.equal(await page.locator('#nextAddress, #addressStep').count(), 0);
   await page.locator('#p').selectOption('ชัยภูมิ'); await page.locator('#a').selectOption('จัตุรัส'); await page.locator('#t').selectOption('บ้านกอก');
@@ -54,25 +54,34 @@ try {
   await page.locator('#msg button').click(); await page.unroute('**/api/v1/patients');
   await page.locator('#f button[type="submit"]').click();
   await page.locator('#visitReason.active').waitFor();
+  await page.locator('[data-quiz-next="generalCheck"]').click();
+  await page.locator('[data-quiz-next="medSeverity"]').click();
+  await page.locator('[data-quiz-next="MED"]').click();
+  await page.locator('#visitReasonForm').waitFor({ state: 'visible' });
   await page.locator('#visitReasonText').fill('Synthetic patient-reported reason');
   await page.locator('#visitReasonForm button[type="submit"]').click();
   await page.locator('#done.active').waitFor();
-  const booked = await fetch(fixture.origin + '/api/appointments', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ department: 'อายุรกรรม', date: fixture.clock.today, time: '09:00', patientName: 'ทดสอบ ตู้คีออสก์', patientIdentifierType: 'national_id', patientIdentifier: '0123456789016', symptoms: 'Synthetic patient-reported reason' }) });
-  assert.equal(booked.status, 201);
-  const [appointment] = await fixture.db.query('SELECT id,status,patient_name FROM appointments');
-  assert.equal(appointment.status, 'confirmed'); assert.equal(appointment.patient_name, 'ทดสอบ ตู้คีออสก์');
-  console.log('PASS supplied kiosk form -> saved visit reason without automatic triage; subsequent real booking is found');
+  assert.equal(await page.locator('#dtitle').textContent(), 'ออกหมายเลขคิวเรียบร้อยแล้ว');
+  assert.equal(await page.locator('.done-ticket-number').textContent(), '001');
+  const [autoAppt] = await fixture.db.query('SELECT id,status,patient_name,queue_number FROM appointments');
+  assert.equal(autoAppt.status, 'checked_in'); assert.equal(autoAppt.queue_number, '001'); assert.equal(autoAppt.patient_name, 'ทดสอบ ตู้คีออสก์');
+  console.log('PASS supplied kiosk form -> symptom quiz immediately issues a checked-in queue number');
 
+  // Verify a separate web booking checks in via card-number lookup without GPS.
+  const booked = await fetch(fixture.origin + '/api/appointments', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ department: 'อายุรกรรม', date: fixture.clock.today, time: '09:00', patientName: 'นัดตรวจ ทดสอบ', patientIdentifierType: 'national_id', patientIdentifier: '0123456789038', symptoms: 'Synthetic booked reason' }) });
+  assert.equal(booked.status, 201);
+  const [appointment] = await fixture.db.query("SELECT id,status,patient_name FROM appointments WHERE patient_name='นัดตรวจ ทดสอบ'");
+  assert.equal(appointment.status, 'confirmed');
   // Make the synthetic slot eligible; no production record or setting is used.
   await fixture.db.query('UPDATE appointments SET appointment_time=CURTIME() WHERE id=?', [appointment.id]);
   await page.locator('#done [data-go="home"]').click();
   assert.equal(await page.locator('#fname').textContent(), '');
   await page.locator('[data-go="old"]').first().click();
-  await page.locator('#ph').fill('0123456789016'); await page.locator('#g button[type="submit"]').click();
+  await page.locator('#ph').fill('0123456789038'); await page.locator('#g button[type="submit"]').click();
   await page.locator('#found').waitFor({ state: 'visible' });
   assert.equal(await page.locator('#foundBookings .booking-summary-card').count(), 1);
   assert.match(await page.locator('#foundBookings').textContent(), /อายุรกรรม/);
-  assert.match(await page.locator('#foundBookings').textContent(), /001/);
+  assert.match(await page.locator('#foundBookings').textContent(), /002/);
   assert.match(await page.locator('#foundBookings').textContent(), /ยังไม่ได้แจ้งมาถึง/);
   const [beforeConfirm] = await fixture.db.query('SELECT status FROM appointments WHERE id=?', [appointment.id]); assert.equal(beforeConfirm.status, 'confirmed');
   await page.locator('#yes').click();

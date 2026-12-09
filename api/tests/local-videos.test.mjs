@@ -43,4 +43,9 @@ test('local educational videos upload, stream, reorder and delete', async t => {
   assert.equal(deleted.response.status, 200);
   const root = path.resolve(import.meta.dirname, '../..');
   await assert.rejects(fs.access(path.join(root, '.local', 'media', filename)));
+  const beforeFiles = new Set(await fs.readdir(path.join(root, '.local', 'media')).catch(() => []));
+  const badMp4 = await request(fixture.origin, '/api/admin/display-videos/upload?title=' + encodeURIComponent('ไฟล์ปลอม'), { method: 'POST', headers: { ...headers, 'Content-Type': 'video/mp4' }, body: Buffer.from('not-an-mp4-header-at-all') });
+  assert.equal(badMp4.response.status, 400);
+  const afterFiles = await fs.readdir(path.join(root, '.local', 'media')).catch(() => []);
+  assert.equal(afterFiles.filter(name => !beforeFiles.has(name)).length, 0);
 });

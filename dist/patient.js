@@ -5,7 +5,6 @@
   const $$ = selector => [...document.querySelectorAll(selector)];
   const apiBase = location.origin;
   const asciiDigits = value => value.replace(/[๐-๙]/g, digit => String(digit.charCodeAt(0) - 0x0e50));
-  const phoneNumber = value => asciiDigits(value).replace(/[\s-]/g, '');
   const nationalIdError = value => {
     return /^\d{13}$/.test(value) ? '' : 'กรุณากรอกเลขบัตรประชาชนเป็นตัวเลขให้ครบ 13 หลัก';
   };
@@ -63,7 +62,7 @@
           $('#availabilityStatus').hidden = false; $('#availabilityStatus').textContent = 'แผนกที่เลือกไม่เปิดรับจองแล้ว กรุณาเลือกแผนกใหม่';
         }
         $('#nextStep').disabled = !acceptingBookings;
-        if (!acceptingBookings) { $('#availabilityStatus').hidden = false; $('#availabilityStatus').textContent = 'ปิดรับคิว'; $('#nextStep').disabled = true; }
+        if (!acceptingBookings) { $('#availabilityStatus').hidden = false; $('#availabilityStatus').textContent = 'ปิดรับคิว'; }
       } catch { acceptingBookings = false; $('#departmentGroup .departments').replaceChildren(); $('#availabilityStatus').hidden = false; $('#availabilityStatus').textContent = 'ปิดรับคิว'; $('#nextStep').disabled = true; }
     }
     async function renderDates() {
@@ -76,11 +75,12 @@
       if (request !== datesRequest) return;
       systemBookingEnabled = settings.bookingEnabled !== false; acceptingBookings = systemBookingEnabled && $$('[name="department"]').length > 0;
       $('#nextStep').disabled = !acceptingBookings;
-      if (!systemBookingEnabled) { container.replaceChildren(); $('#availabilityStatus').hidden = false; $('#availabilityStatus').textContent = closedBookingMessage; $('#nextStep').disabled = true; return; }
+      if (!systemBookingEnabled) { container.replaceChildren(); $('#availabilityStatus').hidden = false; $('#availabilityStatus').textContent = closedBookingMessage; return; }
+      const holidaySet = new Set(Array.isArray(settings.holidays) ? settings.holidays : []);
       const cursor = new Date();
       let checked = 0;
       while (checked < settings.daysAhead) {
-        if (settings.weekdays.includes(cursor.getDay())) dates.push(new Date(cursor));
+        if (settings.weekdays.includes(cursor.getDay()) && !holidaySet.has(isoDate(cursor))) dates.push(new Date(cursor));
         cursor.setDate(cursor.getDate() + 1);
         checked++;
       }

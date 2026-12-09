@@ -5,19 +5,25 @@ import helmet from 'helmet';
 import mariadb from 'mariadb';
 import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
+import { createWriteStream } from 'node:fs';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { parsePatientIdentifier, encryptIdentifier, decryptIdentifier, maskedIdentifier, identifierLabels, identifierHash } from './patient-identifiers.js';
 import { clientAddress, createRateLimiter } from './rate-limit.js';
 import { createKioskRouter, kioskTicket } from './kiosk.js';
-import { requireKiosk, requireKioskPermission } from './kiosk-auth.js';
+import { requireKiosk, requireKioskPermission, readKioskRegistry, kioskRegistryPath, validKioskId } from './kiosk-auth.js';
+import { createBackupManager } from './backup.mjs';
+import { KIOSK_QUIZ_SETTING_KEY, DEFAULT_KIOSK_QUIZ, validateKioskQuizTree, loadKioskQuizFromDb } from './kiosk-quiz-defaults.js';
 
 const app = express();
-const mediaDirectory = path.resolve('../.local/media');
+const mediaDirectory = path.resolve(import.meta.dirname, '../.local/media');
+const voiceCacheDirectory = path.resolve(import.meta.dirname, '../.local/voice-cache');
 const pool = mariadb.createPool({ host: process.env.DB_HOST, port: Number(process.env.DB_PORT || 3306), user: process.env.DB_USER, password: process.env.DB_PASSWORD, database: process.env.DB_NAME, connectionLimit: 5, dateStrings: true, bigIntAsNumber: true, insertIdAsNumber: true });
 app.use(helmet());
 app.use(cors({ origin: process.env.WEB_ORIGIN?.split(',') || false }));
-app.use(express.json({ limit: '20kb' }));
+const json20k = express.json({ limit: '20kb' });
+const json80k = express.json({ limit: '80kb' });
+app.use((req, res, next) => (req.path === '/api/admin/kiosk-quiz' ? json80k : json20k)(req, res, next));
 
 const loginWindowMs = (Number(process.env.LOGIN_RATE_WINDOW_MINUTES) || 15) * 60_000;
 const loginIpLimiter = createRateLimiter({ name: 'login-ip', limit: process.env.LOGIN_IP_RATE_LIMIT || 20, windowMs: loginWindowMs });
@@ -31,13 +37,21 @@ const checkinLimiter = createRateLimiter({ name: 'checkin', limit: process.env.C
 // Queue events carry no patient data. They only tell open screens to fetch the
 // latest authorized/public view, avoiding stale dashboards between poll cycles.
 const queueEventClients = new Set();
+const maxQueueEventClients = Math.max(10, Number(process.env.MAX_QUEUE_EVENT_CLIENTS) || 200);
 let queueEventVersion = 0;
 const publishQueueEvent = (reason = 'queue_updated') => {
   const payload = JSON.stringify({ version: ++queueEventVersion, reason, updatedAt: new Date().toISOString() });
-  for (const client of queueEventClients) client.write(`event: queue-update\ndata: ${payload}\n\n`);
+  for (const client of [...queueEventClients]) {
+    if (client.writableEnded || client.destroyed) { queueEventClients.delete(client); continue; }
+    try { client.write(`event: queue-update\ndata: ${payload}\n\n`); }
+    catch { queueEventClients.delete(client); client.destroy(); }
+  }
 };
 
 app.get('/api/queue-events', (req, res) => {
+  if (queueEventClients.size >= maxQueueEventClients) {
+    return res.status(503).json({ error: 'มีการเชื่อมต่อหน้าจอคิวพร้อมกันมากเกินไป กรุณาลองใหม่ภายหลัง' });
+  }
   res.set({
     'Content-Type': 'text/event-stream; charset=utf-8',
     'Cache-Control': 'no-cache, no-transform',
@@ -46,9 +60,13 @@ app.get('/api/queue-events', (req, res) => {
   });
   res.flushHeaders();
   res.write(`event: connected\ndata: ${JSON.stringify({ version: queueEventVersion })}\n\n`);
-  const heartbeat = setInterval(() => res.write(': keep-alive\n\n'), 20000);
+  const cleanup = () => { clearInterval(heartbeat); queueEventClients.delete(res); };
+  const heartbeat = setInterval(() => {
+    if (res.writableEnded || res.destroyed) return cleanup();
+    try { res.write(': keep-alive\n\n'); } catch { cleanup(); res.destroy(); }
+  }, 20000);
   queueEventClients.add(res);
-  req.on('close', () => { clearInterval(heartbeat); queueEventClients.delete(res); });
+  req.on('close', cleanup);
 });
 
 const validStatuses = new Set(['confirmed', 'checked_in', 'in_exam', 'completed', 'cancelled']);
@@ -115,16 +133,31 @@ const getSlotCapacity = async connection => {
   const configured = Number(rows[0]?.setting_value);
   return Number.isInteger(configured) && configured >= 1 && configured <= 100 ? configured : defaultSlotCapacity();
 };
-const bookingDefaults = { bookingEnabled: true, slotCapacity: 10, startTime: '08:00', endTime: '12:00', slotMinutes: 20, daysAhead: 10, weekdays: [1, 2, 3, 4, 5] };
+const bookingDefaults = { bookingEnabled: true, slotCapacity: 10, startTime: '08:00', endTime: '12:00', breakStart: '', breakEnd: '', slotMinutes: 20, daysAhead: 10, weekdays: [1, 2, 3, 4, 5] };
+const validTime = value => typeof value === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(value);
+const validCalendarDate = value => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && Number.isFinite(Date.parse(value + 'T00:00:00Z')) && new Date(value + 'T00:00:00Z').toISOString().slice(0, 10) === value;
+const getHospitalHolidays = async connection => {
+  const rows = await connection.query("SELECT setting_value FROM system_settings WHERE setting_key='hospital_holidays' LIMIT 1");
+  try {
+    const parsed = JSON.parse(rows[0]?.setting_value || '[]');
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter(item => item && validCalendarDate(item.date) && typeof item.name === 'string' && item.name.trim())
+      .map(item => ({ date: item.date, name: item.name.trim().slice(0, 120) }))
+      .sort((a, b) => a.date.localeCompare(b.date));
+  } catch { return []; }
+};
 const getBookingSettings = async (connection, departmentId = null) => {
-  const rows = await connection.query("SELECT setting_key,setting_value FROM system_settings WHERE setting_key IN ('booking_enabled','slot_capacity','booking_start_time','booking_end_time','booking_slot_minutes','booking_days_ahead','booking_weekdays')");
+  const rows = await connection.query("SELECT setting_key,setting_value FROM system_settings WHERE setting_key IN ('booking_enabled','slot_capacity','booking_start_time','booking_end_time','booking_break_start','booking_break_end','booking_slot_minutes','booking_days_ahead','booking_weekdays')");
   const values = Object.fromEntries(rows.map(row => [row.setting_key, row.setting_value]));
   let weekdays; try { weekdays = JSON.parse(values.booking_weekdays || 'null'); } catch { weekdays = null; }
   const settings = {
     bookingEnabled: values.booking_enabled !== '0',
     slotCapacity: await getSlotCapacity(connection),
-    startTime: /^([01]\d|2[0-3]):[0-5]\d$/.test(values.booking_start_time || '') ? values.booking_start_time : bookingDefaults.startTime,
-    endTime: /^([01]\d|2[0-3]):[0-5]\d$/.test(values.booking_end_time || '') ? values.booking_end_time : bookingDefaults.endTime,
+    startTime: validTime(values.booking_start_time) ? values.booking_start_time : bookingDefaults.startTime,
+    endTime: validTime(values.booking_end_time) ? values.booking_end_time : bookingDefaults.endTime,
+    breakStart: validTime(values.booking_break_start) && validTime(values.booking_break_end) ? values.booking_break_start : '',
+    breakEnd: validTime(values.booking_break_start) && validTime(values.booking_break_end) ? values.booking_break_end : '',
     slotMinutes: [10, 15, 20, 30, 60].includes(Number(values.booking_slot_minutes)) ? Number(values.booking_slot_minutes) : bookingDefaults.slotMinutes,
     daysAhead: Number.isInteger(Number(values.booking_days_ahead)) && Number(values.booking_days_ahead) >= 1 && Number(values.booking_days_ahead) <= 60 ? Number(values.booking_days_ahead) : bookingDefaults.daysAhead,
     weekdays: Array.isArray(weekdays) && weekdays.length && weekdays.every(day => Number.isInteger(day) && day >= 0 && day <= 6) ? [...new Set(weekdays)] : bookingDefaults.weekdays
@@ -134,25 +167,33 @@ const getBookingSettings = async (connection, departmentId = null) => {
   if (!departmentRows.length) return settings;
   try {
     const departmentSettings = JSON.parse(departmentRows[0].setting_value);
-    return { ...settings, ...departmentSettings };
+    const merged = { ...settings, ...departmentSettings };
+    if (!validTime(merged.breakStart) || !validTime(merged.breakEnd)) { merged.breakStart = ''; merged.breakEnd = ''; }
+    return merged;
   } catch { return settings; }
 };
 const minutesOf = value => Number(value.slice(0, 2)) * 60 + Number(value.slice(3, 5));
 const slotsFromSettings = settings => {
   const slots = [], start = minutesOf(settings.startTime), end = minutesOf(settings.endTime);
+  const hasBreak = validTime(settings.breakStart) && validTime(settings.breakEnd) && minutesOf(settings.breakStart) < minutesOf(settings.breakEnd);
+  const breakStart = hasBreak ? minutesOf(settings.breakStart) : -1;
+  const breakEnd = hasBreak ? minutesOf(settings.breakEnd) : -1;
   const format = minutes => `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
-  for (let at = start; at + settings.slotMinutes <= end; at += settings.slotMinutes) slots.push({ value: format(at), label: `${format(at)} – ${format(at + settings.slotMinutes)}` });
+  for (let at = start; at + settings.slotMinutes <= end; at += settings.slotMinutes) {
+    if (hasBreak && at < breakEnd && at + settings.slotMinutes > breakStart) continue;
+    slots.push({ value: format(at), label: `${format(at)} – ${format(at + settings.slotMinutes)}` });
+  }
   return slots;
 };
-const bookingDateAllowed = (settings, date, today) => {
-  if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return false;
+const bookingDateAllowed = (settings, date, today, holidays = []) => {
+  if (!validCalendarDate(date)) return false;
+  if (Array.isArray(holidays) && holidays.some(item => (typeof item === 'string' ? item : item?.date) === date)) return false;
   const parsed = new Date(date + 'T00:00:00Z');
-  if (!Number.isFinite(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== date) return false;
   const days = (parsed.getTime() - Date.parse(today + 'T00:00:00Z')) / 86400000;
   return days >= 0 && days < settings.daysAhead && settings.weekdays.includes(parsed.getUTCDay());
 };
 const getSystemSettings = async connection => {
-  const rows = await connection.query("SELECT setting_key,setting_value FROM system_settings WHERE setting_key IN ('hospital_name','hospital_phone','booking_closed_message','max_patient_bookings','checkin_enabled','checkin_early_minutes','checkin_radius_meters','display_announcement_repeats')");
+  const rows = await connection.query("SELECT setting_key,setting_value FROM system_settings WHERE setting_key IN ('hospital_name','hospital_phone','booking_closed_message','max_patient_bookings','checkin_enabled','checkin_early_minutes','checkin_radius_meters','kiosk_auto_queue','display_announcement_repeats','display_announcement','display_video_delay_seconds')");
   const value = Object.fromEntries(rows.map(row => [row.setting_key, row.setting_value]));
   return {
     hospitalName: value.hospital_name || 'โรงพยาบาลจัตุรัส', hospitalPhone: value.hospital_phone || '044-851-200',
@@ -160,7 +201,10 @@ const getSystemSettings = async connection => {
     maxPatientBookings: Math.min(Math.max(Number(value.max_patient_bookings) || Number(process.env.MAX_BOOKINGS_PER_PATIENT_PER_DAY) || 3, 1), 20),
     checkinEnabled: value.checkin_enabled !== '0', checkinEarlyMinutes: Math.min(Math.max(Number(value.checkin_early_minutes ?? process.env.CHECKIN_EARLY_MINUTES ?? 60), 0), 720),
     checkinRadiusMeters: Math.min(Math.max(Number(value.checkin_radius_meters) || Number(process.env.CHECKIN_RADIUS_METERS) || 250, 25), 5000),
-    announcementRepeats: Math.min(Math.max(Number(value.display_announcement_repeats) || 1, 1), 3)
+    kioskAutoQueue: value.kiosk_auto_queue !== '0',
+    announcementRepeats: Math.min(Math.max(Number(value.display_announcement_repeats) || 1, 1), 3),
+    displayAnnouncement: String(value.display_announcement || '').slice(0, 300),
+    displayVideoDelaySeconds: Math.min(Math.max(Number(value.display_video_delay_seconds) || 12, 5), 120)
   };
 };
 
@@ -209,8 +253,9 @@ app.get('/api/availability', async (req, res) => {
     const departments = await connection.query('SELECT id FROM departments WHERE name=? AND is_active=1 LIMIT 1', [department]);
     if (!departments.length) return res.status(404).json({ error: 'ไม่พบแผนกที่เลือก' });
     const settings = await getBookingSettings(connection, departments[0].id);
+    const holidays = await getHospitalHolidays(connection);
     const [clock] = await connection.query("SELECT DATE_FORMAT(CURRENT_DATE,'%Y-%m-%d') today");
-    if (!settings.bookingEnabled || !bookingDateAllowed(settings, date, clock.today)) return res.json({ date, capacity: settings.slotCapacity, closed: true, slots: [] });
+    if (!settings.bookingEnabled || !bookingDateAllowed(settings, date, clock.today, holidays)) return res.json({ date, capacity: settings.slotCapacity, closed: true, slots: [] });
     const rows = await connection.query(`SELECT TIME_FORMAT(appointment_time,'%H:%i') time,COUNT(*) booked FROM appointments
       WHERE department_id=? AND appointment_date=? AND status<>'cancelled' GROUP BY appointment_time`, [departments[0].id, date]);
     const counts = new Map(rows.map(row => [row.time, Number(row.booked)]));
@@ -264,8 +309,9 @@ const bookAppointment = async (req, res) => {
     const bookingSettings = await getBookingSettings(connection, rows[0].id), slotCapacity = bookingSettings.slotCapacity;
     if (!bookingSettings.bookingEnabled) { await connection.rollback(); return res.status(409).json({ error: systemSettings.bookingClosedMessage }); }
     const [clock] = await connection.query("SELECT DATE_FORMAT(CURRENT_DATE,'%Y-%m-%d') today");
-    if (!bookingDateAllowed(bookingSettings, date, clock.today)) {
-      await connection.rollback(); return res.status(400).json({ error: 'วันที่เลือกอยู่นอกวันให้บริการหรือระยะเวลาที่เปิดจอง', field: 'date' });
+    const holidays = await getHospitalHolidays(connection);
+    if (!bookingDateAllowed(bookingSettings, date, clock.today, holidays)) {
+      await connection.rollback(); return res.status(400).json({ error: 'วันที่เลือกเป็นวันหยุดหรืออยู่นอกวันให้บริการที่เปิดจอง', field: 'date' });
     }
     if (typeof time !== 'string' || !slotsFromSettings(bookingSettings).some(slot => slot.value === time)) {
       await connection.rollback(); return res.status(400).json({ error: 'กรุณาเลือกช่วงเวลาที่เปิดให้บริการ', field: 'time' });
@@ -393,9 +439,16 @@ app.post('/api/check-in', (req, res, next) => {
 }, requireKiosk(), requireKioskPermission('checkin'), checkinLimiter, checkIn);
 
 app.get('/api/admin/dashboard', requireAdmin, scopeDepartment(), async (req, res) => {
-  const date = req.query.date || new Date().toISOString().slice(0, 10); let connection;
+  const rawDate = req.query.date;
+  if (rawDate !== undefined && rawDate !== '') {
+    if (typeof rawDate !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(rawDate) || !Number.isFinite(Date.parse(rawDate + 'T00:00:00Z')) || new Date(rawDate + 'T00:00:00Z').toISOString().slice(0, 10) !== rawDate) {
+      return res.status(400).json({ error: 'รูปแบบวันที่ไม่ถูกต้อง' });
+    }
+  }
+  let connection;
   try {
     connection = await pool.getConnection();
+    const date = rawDate || (await connection.query("SELECT DATE_FORMAT(CURRENT_DATE,'%Y-%m-%d') today"))[0].today;
     const scope = req.queueDepartmentId ? ' AND department_id=?' : '', scopeValues = req.queueDepartmentId ? [req.queueDepartmentId] : [];
     const [summary] = await connection.query(`SELECT COUNT(*) total, SUM(status='confirmed') confirmed, SUM(status='checked_in') checked_in, SUM(status='in_exam') in_exam, SUM(status='completed') completed, SUM(status='cancelled') cancelled FROM appointments WHERE appointment_date=?${scope}`, [date, ...scopeValues]);
     const departments = await connection.query(`SELECT d.id,d.name,d.code, COUNT(a.id) total FROM departments d LEFT JOIN appointments a ON a.department_id=d.id AND a.appointment_date=? AND a.status<>'cancelled' ${req.queueDepartmentId ? 'WHERE d.id=?' : ''} GROUP BY d.id,d.name,d.code ORDER BY total DESC,d.name`, [date, ...scopeValues]);
@@ -415,17 +468,19 @@ app.get('/api/admin/new-registrations', requireAdmin, requireRoles('admin','rece
   let connection;
   try {
     connection = await pool.getConnection();
+    const dismissMarker = `date=${date}`;
     const source = `FROM kiosk_patients p LEFT JOIN kiosk_visit_requests v ON v.patient_id=p.id AND v.visit_date=? AND v.appointment_id IS NULL
       WHERE (v.id IS NOT NULL OR (p.created_at>=? AND p.created_at<DATE_ADD(?,INTERVAL 1 DAY)
-        AND EXISTS (SELECT 1 FROM system_audit_logs l WHERE l.action='kiosk_registered' AND l.target_type='kiosk_patient' AND l.target_id=p.id)))
+        AND EXISTS (SELECT 1 FROM system_audit_logs l WHERE l.action='kiosk_registered' AND l.target_type='kiosk_patient' AND l.target_id=p.id)
+        AND NOT EXISTS (SELECT 1 FROM system_audit_logs d WHERE d.action='new_patient_dismissed' AND d.target_type='kiosk_patient' AND d.target_id=p.id AND d.details=?)))
       AND NOT EXISTS (SELECT 1 FROM appointments a WHERE a.patient_identifier_type='national_id' AND a.patient_identifier_hash=p.identifier_hash
         AND ((v.id IS NOT NULL AND a.appointment_date=v.visit_date) OR (v.id IS NULL AND a.appointment_date>=DATE(p.created_at))) AND a.status<>'cancelled')`;
-    const [count] = await connection.query(`SELECT COUNT(*) total ${source}`, [date, date, date]);
+    const [count] = await connection.query(`SELECT COUNT(*) total ${source}`, [date, date, date, dismissMarker]);
     const total = Number(count.total), pages = Math.max(1, Math.ceil(total / limit)), page = Math.min(Number(rawPage), pages);
     const records = await connection.query(`SELECT p.id,p.profile_encrypted,v.id visit_id,v.reason_encrypted,
       (DATE(p.created_at)=? AND EXISTS (SELECT 1 FROM system_audit_logs l WHERE l.action='kiosk_registered' AND l.target_type='kiosk_patient' AND l.target_id=p.id)) is_new,
       DATE_FORMAT(COALESCE(v.created_at,p.created_at),'%Y-%m-%d %H:%i') registered_at ${source}
-      ORDER BY COALESCE(v.created_at,p.created_at),p.id LIMIT ? OFFSET ?`, [date, date, date, date, limit, (page - 1) * limit]);
+      ORDER BY COALESCE(v.created_at,p.created_at),p.id LIMIT ? OFFSET ?`, [date, date, date, date, dismissMarker, limit, (page - 1) * limit]);
     const rows = records.map(record => {
       const profile = JSON.parse(decryptIdentifier('kiosk_profile:' + record.id, record.profile_encrypted));
       const symptoms = record.visit_id ? JSON.parse(decryptIdentifier('kiosk_visit:' + record.visit_id, record.reason_encrypted)).reason : '';
@@ -472,7 +527,8 @@ app.post('/api/admin/new-registrations/:id/assign', requireAdmin, requireRoles('
     // Public booking slots/capacity apply only to scheduled bookings, not arrival.
     if (!walkIn) {
       const settings = await getBookingSettings(connection, departmentId);
-      if (!settings.bookingEnabled || !bookingDateAllowed(settings, date, clock.today) || date < patient.registered_date || !slotsFromSettings(settings).some(slot => slot.value === time)) {
+      const holidays = await getHospitalHolidays(connection);
+      if (!settings.bookingEnabled || !bookingDateAllowed(settings, date, clock.today, holidays) || date < patient.registered_date || !slotsFromSettings(settings).some(slot => slot.value === time)) {
         await connection.rollback(); return res.status(400).json({ error: 'วันหรือเวลาอยู่นอกช่วงที่แผนกเปิดให้บริการ' });
       }
       const occupied = await connection.query("SELECT id FROM appointments WHERE department_id=? AND appointment_date=? AND appointment_time=? AND status<>'cancelled' FOR UPDATE", [departmentId, date, time]);
@@ -498,6 +554,31 @@ app.post('/api/admin/new-registrations/:id/assign', requireAdmin, requireRoles('
   } finally { connection?.release(); }
 });
 
+app.post('/api/admin/new-registrations/:id/dismiss', requireAdmin, requireRoles('admin','reception'), async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  const { date, visitRequestId } = req.body || {};
+  if (!validCalendarDate(date) || (visitRequestId != null && (typeof visitRequestId !== 'string' || !/^[a-f0-9-]{36}$/i.test(visitRequestId)))) {
+    return res.status(400).json({ error: 'กรุณาระบุวันที่หรือรหัสรายการให้ถูกต้อง' });
+  }
+  let connection;
+  try {
+    connection = await pool.getConnection(); await connection.beginTransaction();
+    const [patient] = await connection.query('SELECT id FROM kiosk_patients WHERE id=? FOR UPDATE', [req.params.id]);
+    if (!patient) { await connection.rollback(); return res.status(404).json({ error: 'ไม่พบผู้ป่วยที่ลงทะเบียนจากตู้' }); }
+    if (visitRequestId) {
+      await connection.query('DELETE FROM kiosk_visit_requests WHERE id=? AND patient_id=? AND appointment_id IS NULL', [visitRequestId, patient.id]);
+    } else {
+      await connection.query('DELETE FROM kiosk_visit_requests WHERE patient_id=? AND visit_date=? AND appointment_id IS NULL', [patient.id, date]);
+    }
+    await writeAudit(connection, req.admin, 'new_patient_dismissed', 'kiosk_patient', patient.id, `date=${date}`);
+    await connection.commit();
+    res.json({ ok: true });
+  } catch (error) {
+    await connection?.rollback(); console.error('New patient dismiss:', error.code || error.name);
+    res.status(500).json({ error: 'ไม่สามารถยกเลิกรายการได้ กรุณาลองใหม่' });
+  } finally { connection?.release(); }
+});
+
 app.get('/api/admin/appointments', requireAdmin, scopeDepartment(), async (req, res) => {
   const { date = '', status = '', department = '', search = '' } = req.query;
   const rawPage = req.query.page ?? '1';
@@ -516,7 +597,7 @@ app.get('/api/admin/appointments', requireAdmin, scopeDepartment(), async (req, 
   try {
     connection = await pool.getConnection();
     const [count] = await connection.query(`SELECT COUNT(*) total FROM appointments a JOIN departments d ON d.id=a.department_id WHERE ${where.join(' AND ')}`, values);
-    const rows = await connection.query(`SELECT a.id,a.queue_number,a.patient_name,a.patient_identifier_type,a.patient_identifier_last4,a.symptoms,a.phone,a.appointment_date,TIME_FORMAT(a.appointment_time,'%H:%i') appointment_time,a.status,d.name department FROM appointments a JOIN departments d ON d.id=a.department_id WHERE ${where.join(' AND ')} ORDER BY a.appointment_date DESC,a.appointment_time ASC LIMIT ? OFFSET ?`, [...values, limit, (page - 1) * limit]);
+    const rows = await connection.query(`SELECT a.id,a.department_id,a.queue_number,a.patient_name,a.patient_identifier_type,a.patient_identifier_last4,a.symptoms,a.phone,a.appointment_date,TIME_FORMAT(a.appointment_time,'%H:%i') appointment_time,a.status,d.name department FROM appointments a JOIN departments d ON d.id=a.department_id WHERE ${where.join(' AND ')} ORDER BY a.appointment_date DESC,a.appointment_time ASC LIMIT ? OFFSET ?`, [...values, limit, (page - 1) * limit]);
     res.set('Cache-Control', 'no-store').json({ rows: rows.map(({ patient_identifier_type, patient_identifier_last4, ...row }) => ({ ...row, patientIdentifier: maskedIdentifier(patient_identifier_type, patient_identifier_last4) })), page, limit, total: Number(count.total) });
   } catch (error) { console.error(error); res.status(500).json({ error: 'โหลดรายการนัดหมายไม่สำเร็จ' }); }
   finally { connection?.release(); }
@@ -674,6 +755,55 @@ app.post('/api/admin/queue/complete-and-next', requireAdmin, requireRoles('admin
   } finally { connection?.release(); }
 });
 
+app.post('/api/admin/queue/current/recall', requireAdmin, requireRoles('admin','clinic'), scopeDepartment(true), async (req, res) => {
+  let connection;
+  try {
+    connection = await pool.getConnection(); await connection.beginTransaction();
+    const departments = await connection.query('SELECT id FROM departments WHERE id=? FOR UPDATE', [req.queueDepartmentId]);
+    if (!departments.length) { await connection.rollback(); return res.status(404).json({ error: 'ไม่พบแผนกที่เลือก' }); }
+    const rows = await connection.query(
+      `SELECT a.id,a.queue_number,a.patient_name,a.status,a.call_count,d.name department
+       FROM appointments a JOIN departments d ON d.id=a.department_id
+       WHERE a.appointment_date=CURRENT_DATE AND a.status='in_exam' AND a.department_id=?
+       ORDER BY a.called_at DESC,a.id DESC LIMIT 1 FOR UPDATE`, [req.queueDepartmentId]
+    );
+    if (!rows.length) { await connection.rollback(); return res.status(404).json({ error: 'ยังไม่มีคิวที่กำลังตรวจในแผนกนี้' }); }
+    const queue = rows[0];
+    await connection.query('UPDATE appointments SET called_at=NOW(6),call_count=call_count+1 WHERE id=?', [queue.id]);
+    await connection.query('INSERT INTO appointment_audit_logs (appointment_id,action,old_status,new_status,actor) VALUES (?,?,?,?,?)', [queue.id, 'queue_recalled', 'in_exam', 'in_exam', req.admin.username]);
+    await writeAudit(connection, req.admin, 'queue_recalled', 'appointment', queue.id, queue.queue_number);
+    await connection.commit(); publishQueueEvent('queue_called');
+    res.json({ id: queue.id, queueNumber: queue.queue_number, patientName: queue.patient_name, department: queue.department, callCount: Number(queue.call_count || 0) + 1 });
+  } catch (error) {
+    await connection?.rollback(); console.error(error); res.status(500).json({ error: 'เรียกคิวซ้ำไม่สำเร็จ' });
+  } finally { connection?.release(); }
+});
+
+app.post('/api/admin/appointments/:id/skip', requireAdmin, requireRoles('admin','clinic'), scopeDepartment(), async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isSafeInteger(id) || id < 1) return res.status(400).json({ error: 'หมายเลขรายการไม่ถูกต้อง' });
+  let connection;
+  try {
+    connection = await pool.getConnection(); await connection.beginTransaction();
+    const rows = await connection.query(
+      `SELECT a.id,a.queue_number,a.patient_name,a.status,a.department_id,d.name department
+       FROM appointments a JOIN departments d ON d.id=a.department_id
+       WHERE a.id=? AND a.appointment_date=CURRENT_DATE LIMIT 1 FOR UPDATE`, [id]
+    );
+    if (!rows.length) { await connection.rollback(); return res.status(404).json({ error: 'ไม่พบคิวสำหรับวันนี้' }); }
+    const current = rows[0];
+    if (req.queueDepartmentId && Number(current.department_id) !== req.queueDepartmentId) { await connection.rollback(); return res.status(403).json({ error: 'ไม่สามารถข้ามคิวของแผนกอื่นได้' }); }
+    if (current.status !== 'in_exam') { await connection.rollback(); return res.status(409).json({ error: 'ข้ามคิวได้เฉพาะคิวที่กำลังตรวจ' }); }
+    await connection.query("UPDATE appointments SET status='checked_in' WHERE id=?", [id]);
+    await connection.query('INSERT INTO appointment_audit_logs (appointment_id,action,old_status,new_status,actor) VALUES (?,?,?,?,?)', [id, 'queue_skipped', 'in_exam', 'checked_in', req.admin.username]);
+    await writeAudit(connection, req.admin, 'queue_skipped', 'appointment', id, `${current.queue_number} -> checked_in`);
+    await connection.commit(); publishQueueEvent('queue_skipped');
+    res.json({ ok: true, id, queueNumber: current.queue_number, department: current.department });
+  } catch (error) {
+    await connection?.rollback(); console.error(error); res.status(500).json({ error: 'ข้ามคิวไม่สำเร็จ' });
+  } finally { connection?.release(); }
+});
+
 app.get('/api/admin/departments', requireAdmin, async (req, res) => {
   let connection;
   try { connection = await pool.getConnection(); const rows = await connection.query(`SELECT id,name,code,is_active FROM departments${req.admin.role === 'clinic' ? ' WHERE id=?' : ''} ORDER BY name`, req.admin.role === 'clinic' ? [req.admin.department_id || 0] : []); res.json({ rows }); }
@@ -690,14 +820,55 @@ app.post('/api/admin/departments', requireAdmin, requireRoles('admin'), async (r
   finally { connection?.release(); }
 });
 
+const queueVoiceCache = new Map();
+async function clearVoiceCache(departmentCode = null) {
+  const prefix = departmentCode ? `${String(departmentCode).toUpperCase()}:` : null;
+  let clearedMemory = 0, clearedFiles = 0;
+  for (const key of [...queueVoiceCache.keys()]) {
+    if (!prefix || key.startsWith(prefix)) { queueVoiceCache.delete(key); clearedMemory++; }
+  }
+  try {
+    const entries = await fs.readdir(voiceCacheDirectory);
+    const filePrefix = departmentCode ? `${String(departmentCode).toUpperCase()}_` : null;
+    for (const entry of entries) {
+      if (!entry.endsWith('.mp3')) continue;
+      if (filePrefix && !entry.startsWith(filePrefix)) continue;
+      try { await fs.unlink(path.join(voiceCacheDirectory, entry)); clearedFiles++; } catch { /* ignore */ }
+    }
+  } catch { /* directory may not exist yet */ }
+  return { clearedFiles, clearedMemory };
+}
+
 app.patch('/api/admin/departments/:id', requireAdmin, requireRoles('admin','clinic'), async (req, res) => {
-  const id = Number(req.params.id), isActive = req.body.isActive;
-  if (!Number.isSafeInteger(id) || id < 1 || typeof isActive !== 'boolean') return res.status(400).json({ error: 'ข้อมูลแผนกไม่ถูกต้อง' });
+  const id = Number(req.params.id);
+  const hasActive = Object.hasOwn(req.body, 'isActive');
+  const hasName = Object.hasOwn(req.body, 'name');
+  const isActive = req.body.isActive;
+  const nextName = hasName ? String(req.body.name || '').trim() : '';
+  if (!Number.isSafeInteger(id) || id < 1 || (!hasActive && !hasName) || (hasActive && typeof isActive !== 'boolean') || (hasName && (!nextName || nextName.length > 120))) {
+    return res.status(400).json({ error: 'ข้อมูลแผนกไม่ถูกต้อง' });
+  }
+  if (hasName && req.admin.role !== 'admin') return res.status(403).json({ error: 'เฉพาะผู้ดูแลระบบที่แก้ไขชื่อแผนกได้' });
   if (req.admin.role === 'clinic' && id !== Number(req.admin.department_id)) return res.status(403).json({ error: 'เปิดหรือปิดรับคิวได้เฉพาะแผนกของบัญชีนี้' });
   let connection;
-  try { connection = await pool.getConnection(); await connection.beginTransaction(); const rows = await connection.query('SELECT name FROM departments WHERE id=? FOR UPDATE', [id]); if (!rows.length) { await connection.rollback(); return res.status(404).json({ error: 'ไม่พบแผนก' }); } await connection.query('UPDATE departments SET is_active=? WHERE id=?', [isActive, id]); await writeAudit(connection, req.admin, 'department_status_updated', 'department', id, `${rows[0].name}: ${isActive ? 'active' : 'inactive'}`); await connection.commit(); res.json({ ok: true, id, isActive }); }
-  catch (error) { await connection?.rollback(); console.error(error); res.status(500).json({ error: 'เปลี่ยนสถานะแผนกไม่สำเร็จ' }); }
-  finally { connection?.release(); }
+  try {
+    connection = await pool.getConnection(); await connection.beginTransaction();
+    const rows = await connection.query('SELECT name,code,is_active FROM departments WHERE id=? FOR UPDATE', [id]);
+    if (!rows.length) { await connection.rollback(); return res.status(404).json({ error: 'ไม่พบแผนก' }); }
+    const updatedName = hasName ? nextName : rows[0].name;
+    const updatedActive = hasActive ? isActive : Boolean(rows[0].is_active);
+    await connection.query('UPDATE departments SET name=?,is_active=? WHERE id=?', [updatedName, updatedActive, id]);
+    if (hasName && updatedName !== rows[0].name) await writeAudit(connection, req.admin, 'department_renamed', 'department', id, `${rows[0].name} -> ${updatedName}`);
+    if (hasActive) await writeAudit(connection, req.admin, 'department_status_updated', 'department', id, `${updatedName}: ${updatedActive ? 'active' : 'inactive'}`);
+    await connection.commit();
+    if (hasName && updatedName !== rows[0].name) await clearVoiceCache(rows[0].code);
+    publishQueueEvent('department_updated');
+    res.json({ ok: true, id, name: updatedName, isActive: updatedActive });
+  } catch (error) {
+    await connection?.rollback();
+    if (error.code === 'ER_DUP_ENTRY') return res.status(409).json({ error: 'ชื่อแผนกนี้มีอยู่แล้ว' });
+    console.error(error); res.status(500).json({ error: 'แก้ไขข้อมูลแผนกไม่สำเร็จ' });
+  } finally { connection?.release(); }
 });
 
 app.delete('/api/admin/departments/:id', requireAdmin, requireRoles('admin'), async (req, res) => {
@@ -735,7 +906,19 @@ app.get('/api/departments', async (_req, res) => {
   finally { connection?.release(); }
 });
 
-const queueVoiceCache = new Map();
+app.post('/api/admin/voice-cache/clear', requireAdmin, requireRoles('admin'), async (req, res) => {
+  let connection;
+  try {
+    const result = await clearVoiceCache();
+    connection = await pool.getConnection();
+    await writeAudit(connection, req.admin, 'voice_cache_cleared', 'system_setting', 'voice_cache', `files=${result.clearedFiles}; memory=${result.clearedMemory}`);
+    res.json({ ok: true, ...result });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ error: 'ล้างแคชเสียงเรียกคิวไม่สำเร็จ' });
+  } finally { connection?.release(); }
+});
+
 app.get('/api/queue-voice', async (req, res) => {
   const queueNumber = String(req.query.queueNumber || ''), departmentCode = String(req.query.department || '').trim().toUpperCase();
   if (!/^\d{1,4}$/.test(queueNumber) || !/^[A-Z0-9_-]{2,10}$/.test(departmentCode)) return res.status(400).json({ error: 'ข้อมูลเสียงเรียกคิวไม่ถูกต้อง' });
@@ -745,7 +928,11 @@ app.get('/api/queue-voice', async (req, res) => {
     const rows = await connection.query('SELECT name FROM departments WHERE code=? LIMIT 1', [departmentCode]);
     if (!rows.length) return res.status(404).json({ error: 'ไม่พบแผนก' });
     const cacheKey = `${departmentCode}:${queueNumber}`;
+    const cacheFile = path.join(voiceCacheDirectory, `${departmentCode}_${queueNumber}.mp3`);
     let audio = queueVoiceCache.get(cacheKey);
+    if (!audio) {
+      try { audio = await fs.readFile(cacheFile); } catch { /* cache miss */ }
+    }
     if (!audio) {
       const digitNames = { 0: 'ศูนย์', 1: 'หนึ่ง', 2: 'สอง', 3: 'สาม', 4: 'สี่', 5: 'ห้า', 6: 'หก', 7: 'เจ็ด', 8: 'แปด', 9: 'เก้า' };
       const readable = queueNumber.split('').map(digit => digitNames[digit]).join(' ');
@@ -756,6 +943,12 @@ app.get('/api/queue-voice', async (req, res) => {
         if (!voice.ok) throw new Error(`Thai voice service returned ${voice.status}`);
         audio = Buffer.from(await voice.arrayBuffer());
       } finally { clearTimeout(timeout); }
+      try {
+        await fs.mkdir(voiceCacheDirectory, { recursive: true });
+        await fs.writeFile(cacheFile, audio, { mode: 0o600 });
+      } catch { /* disk cache is best-effort */ }
+    }
+    if (!queueVoiceCache.has(cacheKey)) {
       if (queueVoiceCache.size >= 200) queueVoiceCache.delete(queueVoiceCache.keys().next().value);
       queueVoiceCache.set(cacheKey, audio);
     }
@@ -775,7 +968,20 @@ app.get('/api/booking-settings', async (req, res) => {
       if (!rows.length) return res.status(404).json({ error: 'ไม่พบแผนกที่เลือก' });
       departmentId = rows[0].id;
     }
-    res.json(await getBookingSettings(connection, departmentId));
+    const settings = await getBookingSettings(connection, departmentId);
+    const holidays = await getHospitalHolidays(connection);
+    const payload = {
+      bookingEnabled: settings.bookingEnabled,
+      slotCapacity: settings.slotCapacity,
+      startTime: settings.startTime,
+      endTime: settings.endTime,
+      ...(settings.breakStart && settings.breakEnd ? { breakStart: settings.breakStart, breakEnd: settings.breakEnd } : {}),
+      slotMinutes: settings.slotMinutes,
+      daysAhead: settings.daysAhead,
+      weekdays: settings.weekdays,
+      ...(holidays.length ? { holidays: holidays.map(item => item.date) } : {})
+    };
+    res.json(payload);
   }
   catch (error) { console.error(error); res.status(500).json({ error: 'โหลดการตั้งค่าการจองไม่สำเร็จ' }); }
   finally { connection?.release(); }
@@ -832,16 +1038,6 @@ const queueDisplay = async (req, res) => {
 };
 app.get('/api/queue-display', queueDisplay);
 
-app.get('/api/display-settings', async (_req, res) => {
-  let connection;
-  try {
-    connection = await pool.getConnection();
-    const rows = await connection.query("SELECT setting_value FROM system_settings WHERE setting_key='display_youtube_url' LIMIT 1");
-    res.json({ youtubeUrl: rows[0]?.setting_value || '' });
-  } catch (error) { console.error(error); res.status(500).json({ error: 'โหลดการตั้งค่าหน้าจอไม่สำเร็จ' }); }
-  finally { connection?.release(); }
-});
-
 app.get('/api/display-videos', async (_req, res) => {
   let connection;
   try {
@@ -887,7 +1083,11 @@ app.get('/api/display-media/:filename', async (req, res) => {
     if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start > end || start >= stat.size) return res.status(416).set('Content-Range', `bytes */${stat.size}`).end();
     res.status(206).set({ 'Content-Range': `bytes ${start}-${end}/${stat.size}`, 'Content-Length': String(end - start + 1) });
     const handle = await fs.open(file, 'r');
-    const stream = handle.createReadStream({ start, end }); stream.on('close', () => handle.close()); stream.pipe(res);
+    const stream = handle.createReadStream({ start, end });
+    stream.on('close', () => { handle.close().catch(() => {}); });
+    stream.on('error', () => { if (!res.writableEnded) res.destroy(); });
+    res.on('close', () => { if (!stream.destroyed) stream.destroy(); });
+    stream.pipe(res);
   } catch (error) { if (error.code === 'ENOENT') return res.status(404).end(); console.error(error); res.status(500).end(); }
 });
 
@@ -907,28 +1107,275 @@ app.get('/api/admin/system-settings', requireAdmin, requireRoles('admin'), async
   catch (error) { console.error(error); res.status(500).json({ error: 'โหลดการตั้งค่าระบบไม่สำเร็จ' }); } finally { connection?.release(); }
 });
 
+app.get('/api/admin/kiosk-quiz', requireAdmin, requireRoles('admin'), async (_req, res) => {
+  let connection;
+  try {
+    connection = await pool.getConnection();
+    const loaded = await loadKioskQuizFromDb(connection);
+    res.json({ quiz: loaded.quiz, isCustom: loaded.isCustom });
+  } catch (error) { console.error(error); res.status(500).json({ error: 'โหลดชุดคำถามคัดกรอง Kiosk ไม่สำเร็จ' }); }
+  finally { connection?.release(); }
+});
+
+app.put('/api/admin/kiosk-quiz', requireAdmin, requireRoles('admin'), async (req, res) => {
+  let connection;
+  try {
+    connection = await pool.getConnection();
+    const deptRows = await connection.query('SELECT code FROM departments');
+    const deptCodes = deptRows.map(r => r.code);
+    const result = validateKioskQuizTree(req.body?.quiz, deptCodes);
+    if (result.error) return res.status(400).json({ error: result.error });
+    await connection.beginTransaction();
+    await connection.query(
+      'INSERT INTO system_settings (setting_key,setting_value) VALUES (?,?) ON DUPLICATE KEY UPDATE setting_value=VALUES(setting_value)',
+      [KIOSK_QUIZ_SETTING_KEY, result.serialized]
+    );
+    await writeAudit(connection, req.admin, 'kiosk_quiz_updated', 'system_setting', KIOSK_QUIZ_SETTING_KEY, `${Object.keys(result.quiz).length} ชุดคำถาม`);
+    await connection.commit();
+    res.json({ ok: true, quiz: result.quiz, isCustom: true });
+  } catch (error) {
+    await connection?.rollback();
+    console.error(error);
+    res.status(500).json({ error: 'บันทึกชุดคำถามคัดกรอง Kiosk ไม่สำเร็จ' });
+  } finally { connection?.release(); }
+});
+
+app.delete('/api/admin/kiosk-quiz', requireAdmin, requireRoles('admin'), async (req, res) => {
+  let connection;
+  try {
+    connection = await pool.getConnection();
+    await connection.beginTransaction();
+    await connection.query('DELETE FROM system_settings WHERE setting_key=?', [KIOSK_QUIZ_SETTING_KEY]);
+    await writeAudit(connection, req.admin, 'kiosk_quiz_reset', 'system_setting', KIOSK_QUIZ_SETTING_KEY, 'คืนค่าคำถามเริ่มต้น');
+    await connection.commit();
+    res.json({ ok: true, quiz: DEFAULT_KIOSK_QUIZ, isCustom: false });
+  } catch (error) {
+    await connection?.rollback();
+    console.error(error);
+    res.status(500).json({ error: 'คืนค่าคำถามเริ่มต้นไม่สำเร็จ' });
+  } finally { connection?.release(); }
+});
+
 app.patch('/api/admin/system-settings', requireAdmin, requireRoles('admin'), async (req, res) => {
   const includesSound = Object.hasOwn(req.body, 'announcementRepeats');
-  const data = { hospitalName: String(req.body.hospitalName || '').trim(), hospitalPhone: String(req.body.hospitalPhone || '').trim(), bookingClosedMessage: String(req.body.bookingClosedMessage || '').trim(), maxPatientBookings: Number(req.body.maxPatientBookings), checkinEnabled: req.body.checkinEnabled, checkinEarlyMinutes: Number(req.body.checkinEarlyMinutes), checkinRadiusMeters: Number(req.body.checkinRadiusMeters), announcementRepeats: Number(req.body.announcementRepeats) };
+  const includesAutoQueue = Object.hasOwn(req.body, 'kioskAutoQueue');
+  const data = { hospitalName: String(req.body.hospitalName || '').trim(), hospitalPhone: String(req.body.hospitalPhone || '').trim(), bookingClosedMessage: String(req.body.bookingClosedMessage || '').trim(), maxPatientBookings: Number(req.body.maxPatientBookings), checkinEnabled: req.body.checkinEnabled, checkinEarlyMinutes: Number(req.body.checkinEarlyMinutes), checkinRadiusMeters: Number(req.body.checkinRadiusMeters), kioskAutoQueue: req.body.kioskAutoQueue, announcementRepeats: Number(req.body.announcementRepeats) };
   if (!data.hospitalName || data.hospitalName.length > 150 || !/^[0-9+() -]{7,25}$/.test(data.hospitalPhone) || !data.bookingClosedMessage || data.bookingClosedMessage.length > 200) return res.status(400).json({ error: 'ข้อมูลโรงพยาบาลหรือข้อความปิดรับคิวไม่ถูกต้อง' });
-  if (!Number.isInteger(data.maxPatientBookings) || data.maxPatientBookings < 1 || data.maxPatientBookings > 20 || typeof data.checkinEnabled !== 'boolean' || !Number.isInteger(data.checkinEarlyMinutes) || data.checkinEarlyMinutes < 0 || data.checkinEarlyMinutes > 720 || !Number.isInteger(data.checkinRadiusMeters) || data.checkinRadiusMeters < 25 || data.checkinRadiusMeters > 5000 || (includesSound && (!Number.isInteger(data.announcementRepeats) || data.announcementRepeats < 1 || data.announcementRepeats > 3))) return res.status(400).json({ error: 'ค่าขีดจำกัดระบบไม่ถูกต้อง' });
-  const entries = { hospital_name: data.hospitalName, hospital_phone: data.hospitalPhone, booking_closed_message: data.bookingClosedMessage, max_patient_bookings: String(data.maxPatientBookings), checkin_enabled: data.checkinEnabled ? '1' : '0', checkin_early_minutes: String(data.checkinEarlyMinutes), checkin_radius_meters: String(data.checkinRadiusMeters), display_announcement_repeats: String(data.announcementRepeats) };
+  if (!Number.isInteger(data.maxPatientBookings) || data.maxPatientBookings < 1 || data.maxPatientBookings > 20 || typeof data.checkinEnabled !== 'boolean' || !Number.isInteger(data.checkinEarlyMinutes) || data.checkinEarlyMinutes < 0 || data.checkinEarlyMinutes > 720 || !Number.isInteger(data.checkinRadiusMeters) || data.checkinRadiusMeters < 25 || data.checkinRadiusMeters > 5000 || (includesAutoQueue && typeof data.kioskAutoQueue !== 'boolean') || (includesSound && (!Number.isInteger(data.announcementRepeats) || data.announcementRepeats < 1 || data.announcementRepeats > 3))) return res.status(400).json({ error: 'ค่าขีดจำกัดระบบไม่ถูกต้อง' });
+  const entries = { hospital_name: data.hospitalName, hospital_phone: data.hospitalPhone, booking_closed_message: data.bookingClosedMessage, max_patient_bookings: String(data.maxPatientBookings), checkin_enabled: data.checkinEnabled ? '1' : '0', checkin_early_minutes: String(data.checkinEarlyMinutes), checkin_radius_meters: String(data.checkinRadiusMeters), kiosk_auto_queue: data.kioskAutoQueue ? '1' : '0', display_announcement_repeats: String(data.announcementRepeats) };
+  if (!includesAutoQueue) { delete entries.kiosk_auto_queue; delete data.kioskAutoQueue; }
   if (!includesSound) { delete entries.display_announcement_repeats; delete data.announcementRepeats; }
-  let connection; try { connection = await pool.getConnection(); await connection.beginTransaction(); for (const [key,value] of Object.entries(entries)) await connection.query('INSERT INTO system_settings (setting_key,setting_value) VALUES (?,?) ON DUPLICATE KEY UPDATE setting_value=VALUES(setting_value)', [key,value]); await writeAudit(connection, req.admin, 'system_settings_updated', 'system_setting', 'operations', 'ข้อมูลโรงพยาบาล การจอง เช็กอิน และเสียงประกาศ'); await connection.commit(); res.json({ ok:true, ...data }); }
+  let connection; try { connection = await pool.getConnection(); await connection.beginTransaction(); for (const [key,value] of Object.entries(entries)) await connection.query('INSERT INTO system_settings (setting_key,setting_value) VALUES (?,?) ON DUPLICATE KEY UPDATE setting_value=VALUES(setting_value)', [key,value]); await writeAudit(connection, req.admin, 'system_settings_updated', 'system_setting', 'operations', 'ข้อมูลโรงพยาบาล การจอง เช็กอิน ตู้ Kiosk และเสียงประกาศ'); await connection.commit(); res.json({ ok:true, ...data }); }
   catch (error) { await connection?.rollback(); console.error(error); res.status(500).json({ error: 'บันทึกการตั้งค่าระบบไม่สำเร็จ' }); } finally { connection?.release(); }
 });
 
 app.patch('/api/admin/announcement-settings', requireAdmin, requireRoles('admin'), async (req, res) => {
   const repeats = req.body.announcementRepeats;
+  const hasAnnouncement = Object.hasOwn(req.body, 'displayAnnouncement');
+  const hasDelay = Object.hasOwn(req.body, 'displayVideoDelaySeconds');
+  const announcement = hasAnnouncement ? String(req.body.displayAnnouncement ?? '').trim() : undefined;
+  const delaySeconds = hasDelay ? Number(req.body.displayVideoDelaySeconds) : undefined;
   if (!Number.isInteger(repeats) || repeats < 1 || repeats > 3) return res.status(400).json({ error: 'จำนวนครั้งประกาศเสียงต้องเป็น 1–3 ครั้ง' });
+  if (hasAnnouncement && announcement.length > 300) return res.status(400).json({ error: 'ข้อความประกาศต้องไม่เกิน 300 ตัวอักษร' });
+  if (hasDelay && (!Number.isInteger(delaySeconds) || delaySeconds < 5 || delaySeconds > 120)) return res.status(400).json({ error: 'เวลาสลับเข้าวิดีโอต้องอยู่ระหว่าง 5–120 วินาที' });
   let connection;
   try {
     connection = await pool.getConnection(); await connection.beginTransaction();
     await connection.query("INSERT INTO system_settings (setting_key,setting_value) VALUES ('display_announcement_repeats',?) ON DUPLICATE KEY UPDATE setting_value=VALUES(setting_value)", [String(repeats)]);
-    await writeAudit(connection, req.admin, 'announcement_settings_updated', 'system_setting', 'display_announcement_repeats', `${repeats} ครั้ง`);
-    await connection.commit(); res.json({ ok: true, announcementRepeats: repeats });
-  } catch (error) { await connection?.rollback(); console.error(error); res.status(500).json({ error: 'บันทึกเสียงเรียกคิวไม่สำเร็จ' }); }
+    if (hasAnnouncement) await connection.query("INSERT INTO system_settings (setting_key,setting_value) VALUES ('display_announcement',?) ON DUPLICATE KEY UPDATE setting_value=VALUES(setting_value)", [announcement]);
+    if (hasDelay) await connection.query("INSERT INTO system_settings (setting_key,setting_value) VALUES ('display_video_delay_seconds',?) ON DUPLICATE KEY UPDATE setting_value=VALUES(setting_value)", [String(delaySeconds)]);
+    await writeAudit(connection, req.admin, 'announcement_settings_updated', 'system_setting', 'display_settings', `${repeats} ครั้ง${hasDelay ? `, วิดีโอ ${delaySeconds} วินาที` : ''}${hasAnnouncement ? (announcement ? ', มีประกาศ' : ', ล้างประกาศ') : ''}`);
+    await connection.commit();
+    res.json({ ok: true, announcementRepeats: repeats, ...(hasAnnouncement ? { displayAnnouncement: announcement } : {}), ...(hasDelay ? { displayVideoDelaySeconds: delaySeconds } : {}) });
+  } catch (error) { await connection?.rollback(); console.error(error); res.status(500).json({ error: 'บันทึกการตั้งค่าหน้าจอคิวและเสียงไม่สำเร็จ' }); }
   finally { connection?.release(); }
+});
+
+app.get('/api/admin/holidays', requireAdmin, requireRoles('admin'), async (_req, res) => {
+  let connection;
+  try { connection = await pool.getConnection(); res.json({ rows: await getHospitalHolidays(connection) }); }
+  catch (error) { console.error(error); res.status(500).json({ error: 'โหลดรายการวันหยุดไม่สำเร็จ' }); }
+  finally { connection?.release(); }
+});
+
+app.post('/api/admin/holidays', requireAdmin, requireRoles('admin'), async (req, res) => {
+  const date = String(req.body?.date || '').trim(), name = String(req.body?.name || '').trim();
+  if (!validCalendarDate(date) || !name || name.length > 120) return res.status(400).json({ error: 'กรุณาระบุวันที่และชื่อวันหยุดให้ถูกต้อง (ไม่เกิน 120 ตัวอักษร)' });
+  let connection;
+  try {
+    connection = await pool.getConnection(); await connection.beginTransaction();
+    const existing = await getHospitalHolidays(connection);
+    if (existing.some(item => item.date === date)) { await connection.rollback(); return res.status(409).json({ error: 'วันที่นี้ถูกเพิ่มเป็นวันหยุดไว้แล้ว' }); }
+    if (existing.length >= 200) { await connection.rollback(); return res.status(409).json({ error: 'จำนวนวันหยุดครบขีดจำกัด 200 วันแล้ว กรุณาลบวันหยุดเก่าออกก่อน' }); }
+    const next = [...existing, { date, name }].sort((a, b) => a.date.localeCompare(b.date));
+    await connection.query("INSERT INTO system_settings (setting_key,setting_value) VALUES ('hospital_holidays',?) ON DUPLICATE KEY UPDATE setting_value=VALUES(setting_value)", [JSON.stringify(next)]);
+    await writeAudit(connection, req.admin, 'holiday_added', 'system_setting', date, name);
+    await connection.commit();
+    res.status(201).json({ ok: true, row: { date, name }, rows: next });
+  } catch (error) { await connection?.rollback(); console.error(error); res.status(500).json({ error: 'เพิ่มวันหยุดไม่สำเร็จ' }); }
+  finally { connection?.release(); }
+});
+
+app.delete('/api/admin/holidays/:date', requireAdmin, requireRoles('admin'), async (req, res) => {
+  const date = String(req.params.date || '').trim();
+  if (!validCalendarDate(date)) return res.status(400).json({ error: 'รูปแบบวันที่ไม่ถูกต้อง' });
+  let connection;
+  try {
+    connection = await pool.getConnection(); await connection.beginTransaction();
+    const existing = await getHospitalHolidays(connection);
+    const target = existing.find(item => item.date === date);
+    if (!target) { await connection.rollback(); return res.status(404).json({ error: 'ไม่พบวันหยุดที่เลือก' }); }
+    const next = existing.filter(item => item.date !== date);
+    await connection.query("INSERT INTO system_settings (setting_key,setting_value) VALUES ('hospital_holidays',?) ON DUPLICATE KEY UPDATE setting_value=VALUES(setting_value)", [JSON.stringify(next)]);
+    await writeAudit(connection, req.admin, 'holiday_removed', 'system_setting', date, target.name);
+    await connection.commit();
+    res.json({ ok: true, rows: next });
+  } catch (error) { await connection?.rollback(); console.error(error); res.status(500).json({ error: 'ลบวันหยุดไม่สำเร็จ' }); }
+  finally { connection?.release(); }
+});
+
+app.get('/api/admin/kiosk-devices', requireAdmin, requireRoles('admin'), async (_req, res) => {
+  res.set('Cache-Control', 'no-store');
+  try {
+    const registry = await readKioskRegistry();
+    res.json({ devices: registry.devices.map(({ tokenHash, ...device }) => ({ ...device, trustedCheckin: device.trustedCheckin === true })) });
+  } catch (error) {
+    console.error('Kiosk devices list:', error.code || error.name);
+    res.status(503).json({ error: 'โหลดรายชื่อตู้ Kiosk ไม่สำเร็จ' });
+  }
+});
+
+app.patch('/api/admin/kiosk-devices/:id', requireAdmin, requireRoles('admin'), async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  const id = String(req.params.id || '');
+  const hasEnabled = Object.hasOwn(req.body, 'enabled');
+  const hasTrusted = Object.hasOwn(req.body, 'trustedCheckin');
+  if (!validKioskId(id) || (!hasEnabled && !hasTrusted) || (hasEnabled && typeof req.body.enabled !== 'boolean') || (hasTrusted && typeof req.body.trustedCheckin !== 'boolean')) {
+    return res.status(400).json({ error: 'ข้อมูลการตั้งค่าตู้ไม่ถูกต้อง' });
+  }
+  let connection;
+  try {
+    const file = kioskRegistryPath();
+    const registry = await readKioskRegistry(file);
+    const device = registry.devices.find(item => item.id === id);
+    if (!device) return res.status(404).json({ error: 'ไม่พบตู้ Kiosk ที่ระบุ' });
+    if (hasEnabled) device.enabled = req.body.enabled;
+    if (hasTrusted) device.trustedCheckin = req.body.trustedCheckin;
+    device.updatedAt = new Date().toISOString();
+    const temp = file + '.tmp';
+    await fs.writeFile(temp, JSON.stringify(registry, null, 2), { mode: 0o600 });
+    await fs.rename(temp, file);
+    connection = await pool.getConnection();
+    await writeAudit(connection, req.admin, 'kiosk_device_updated', 'kiosk_device', id, `enabled=${device.enabled}, trustedCheckin=${device.trustedCheckin === true}`);
+    const { tokenHash, ...sanitized } = device;
+    res.json({ ok: true, device: { ...sanitized, trustedCheckin: sanitized.trustedCheckin === true } });
+  } catch (error) {
+    console.error('Kiosk device update:', error.code || error.name);
+    res.status(500).json({ error: 'อัปเดตสถานะตู้ Kiosk ไม่สำเร็จ' });
+  } finally { connection?.release(); }
+});
+
+const dirStats = async dir => {
+  try {
+    const entries = await fs.readdir(dir, { withFileTypes: true });
+    let count = 0, totalBytes = 0;
+    for (const entry of entries) {
+      if (!entry.isFile()) continue;
+      const stat = await fs.stat(path.join(dir, entry.name)).catch(() => null);
+      if (stat) { count++; totalBytes += stat.size; }
+    }
+    return { count, totalBytes };
+  } catch { return { count: 0, totalBytes: 0 }; }
+};
+
+app.get('/api/admin/system-status', requireAdmin, requireRoles('admin'), async (_req, res) => {
+  res.set('Cache-Control', 'no-store');
+  const rootDir = path.resolve(import.meta.dirname, '..');
+  const localDir = path.join(rootDir, '.local');
+  let connection;
+  try {
+    connection = await pool.getConnection();
+    const [[counts], [deptCounts]] = await Promise.all([
+      connection.query("SELECT COUNT(*) today_total FROM appointments WHERE appointment_date=CURRENT_DATE AND status<>'cancelled'"),
+      connection.query('SELECT COUNT(*) total, SUM(is_active=1) active FROM departments')
+    ]);
+    let lastBackup = null, backupSchedule = null, snapshotCount = 0;
+    try { lastBackup = JSON.parse((await fs.readFile(path.join(localDir, 'backup-last-run.json'), 'utf8')).replace(/^\uFEFF/, '')); } catch {}
+    try { backupSchedule = JSON.parse((await fs.readFile(path.join(localDir, 'backup-schedule.json'), 'utf8')).replace(/^\uFEFF/, '')); } catch {}
+    try {
+      const snaps = await fs.readdir(path.join(localDir, 'backups', 'snapshots'), { withFileTypes: true });
+      snapshotCount = snaps.filter(entry => entry.isDirectory()).length;
+    } catch {}
+    const [media, voiceCache, registry] = await Promise.all([
+      dirStats(mediaDirectory),
+      dirStats(voiceCacheDirectory),
+      readKioskRegistry().catch(() => ({ devices: [] }))
+    ]);
+    res.json({
+      ok: true,
+      database: 'connected',
+      uptimeSeconds: Math.round(process.uptime()),
+      serverTime: new Date().toISOString(),
+      departments: { total: Number(deptCounts.total || 0), active: Number(deptCounts.active || 0) },
+      todayAppointments: Number(counts.today_total || 0),
+      kiosks: { total: registry.devices.length, enabled: registry.devices.filter(d => d.enabled).length },
+      media,
+      voiceCache,
+      backup: {
+        snapshotCount,
+        hasSecondaryDestination: Boolean(backupSchedule?.destination),
+        scheduleTime: backupSchedule?.time || null,
+        lastRun: lastBackup ? {
+          startedAt: lastBackup.startedAt || null,
+          finishedAt: lastBackup.finishedAt || null,
+          status: lastBackup.status || 'unknown',
+          hasSecondaryCopy: Boolean(lastBackup.secondaryFolder),
+          error: lastBackup.error || null
+        } : null
+      }
+    });
+  } catch (error) {
+    console.error('System status:', error.code || error.name);
+    res.status(500).json({ error: 'โหลดสถานะระบบไม่สำเร็จ' });
+  } finally { connection?.release(); }
+});
+
+let manualBackupInProgress = false;
+app.post('/api/admin/backups/run', requireAdmin, requireRoles('admin'), async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  if (manualBackupInProgress) return res.status(409).json({ error: 'กำลังสำรองข้อมูลอยู่ กรุณารอสักครู่' });
+  manualBackupInProgress = true;
+  const rootDir = path.resolve(import.meta.dirname, '..');
+  const localDir = path.join(rootDir, '.local');
+  const startedAt = new Date().toISOString();
+  let connection;
+  try {
+    const manager = createBackupManager({ root: rootDir });
+    const backup = await manager.backup();
+    let secondaryFolder = null, status = 'local_only';
+    try {
+      const cfg = JSON.parse((await fs.readFile(path.join(localDir, 'backup-schedule.json'), 'utf8')).replace(/^\uFEFF/, ''));
+      if (cfg?.destination) {
+        const copied = await manager.mirror(backup.folder, cfg.destination);
+        secondaryFolder = copied.folder;
+        status = 'success';
+      }
+    } catch { /* secondary optional */ }
+    const finishedAt = new Date().toISOString();
+    const record = { startedAt, finishedAt, status, localFolder: backup.folder, secondaryFolder };
+    const resultFile = path.join(localDir, 'backup-last-run.json');
+    await fs.writeFile(resultFile + '.tmp', JSON.stringify(record, null, 2));
+    await fs.rename(resultFile + '.tmp', resultFile);
+    connection = await pool.getConnection();
+    await writeAudit(connection, req.admin, 'manual_backup_created', 'backup', path.basename(backup.folder), status);
+    res.status(201).json({ ok: true, status, finishedAt, hasSecondaryCopy: Boolean(secondaryFolder) });
+  } catch (error) {
+    console.error('Manual backup:', error.code || error.message);
+    res.status(error.code === 'BACKUP_LOCKED' ? 409 : 500).json({ error: error.code === 'BACKUP_LOCKED' ? 'มีงานสำรองหรือกู้คืนกำลังทำงานอยู่ กรุณารอสักครู่' : 'สำรองข้อมูลไม่สำเร็จ กรุณาตรวจสอบระบบ' });
+  } finally {
+    manualBackupInProgress = false;
+    connection?.release();
+  }
 });
 
 app.get('/api/admin/booking-settings', requireAdmin, requireRoles('admin','clinic'), async (req, res) => {
@@ -966,18 +1413,24 @@ app.patch('/api/admin/booking-settings', requireAdmin, requireRoles('admin','cli
   const bookingEnabled = req.body.bookingEnabled ?? true;
   const slotCapacity = Number(req.body.slotCapacity), slotMinutes = Number(req.body.slotMinutes ?? 20), daysAhead = Number(req.body.daysAhead ?? 10);
   const startTime = String(req.body.startTime ?? '08:00'), endTime = String(req.body.endTime ?? '12:00'), weekdays = req.body.weekdays ?? [1, 2, 3, 4, 5];
+  const breakStart = String(req.body.breakStart ?? '').trim(), breakEnd = String(req.body.breakEnd ?? '').trim();
+  const hasBreak = Boolean(breakStart || breakEnd);
   if (departmentId != null && (!Number.isSafeInteger(departmentId) || departmentId < 1)) return res.status(400).json({ error: 'กรุณาเลือกแผนก' });
   if (typeof bookingEnabled !== 'boolean') return res.status(400).json({ error: 'สถานะการรับคิวไม่ถูกต้อง' });
   if (!Number.isInteger(slotCapacity) || slotCapacity < 1 || slotCapacity > 100) return res.status(400).json({ error: 'จำนวนผู้รับบริการต้องเป็นเลขจำนวนเต็ม 1–100 คน' });
-  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(startTime) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(endTime) || minutesOf(startTime) >= minutesOf(endTime)) return res.status(400).json({ error: 'เวลาเริ่มและเวลาสิ้นสุดไม่ถูกต้อง' });
+  if (!validTime(startTime) || !validTime(endTime) || minutesOf(startTime) >= minutesOf(endTime)) return res.status(400).json({ error: 'เวลาเริ่มและเวลาสิ้นสุดไม่ถูกต้อง' });
+  if (hasBreak && (!validTime(breakStart) || !validTime(breakEnd) || minutesOf(breakStart) <= minutesOf(startTime) || minutesOf(breakStart) >= minutesOf(breakEnd) || minutesOf(breakEnd) >= minutesOf(endTime))) {
+    return res.status(400).json({ error: 'ช่วงเวลาพักต้องอยู่ระหว่างเวลาเริ่มและเวลาสิ้นสุด และต้องระบุครบทั้งเวลาเริ่มและสิ้นสุด' });
+  }
   if (![10, 15, 20, 30, 60].includes(slotMinutes)) return res.status(400).json({ error: 'ระยะเวลาต่อช่วงไม่ถูกต้อง' });
   if (!Number.isInteger(daysAhead) || daysAhead < 1 || daysAhead > 60) return res.status(400).json({ error: 'จำนวนวันล่วงหน้าต้องอยู่ระหว่าง 1–60 วัน' });
   if (!Array.isArray(weekdays) || !weekdays.length || weekdays.some(day => !Number.isInteger(day) || day < 0 || day > 6)) return res.status(400).json({ error: 'กรุณาเลือกวันให้บริการอย่างน้อย 1 วัน' });
-  if (!slotsFromSettings({ startTime, endTime, slotMinutes }).length) return res.status(400).json({ error: 'ช่วงเวลาต้องยาวพอสำหรับอย่างน้อย 1 คิว' });
+  if (!slotsFromSettings({ startTime, endTime, breakStart, breakEnd, slotMinutes }).length) return res.status(400).json({ error: 'ช่วงเวลาต้องยาวพอสำหรับอย่างน้อย 1 คิว' });
   let connection;
   try {
     connection = await pool.getConnection(); await connection.beginTransaction();
-    const settings = { bookingEnabled, slotCapacity, startTime, endTime, slotMinutes, daysAhead, weekdays: [...new Set(weekdays)].sort() };
+    const settings = { bookingEnabled, slotCapacity, startTime, endTime, breakStart: hasBreak ? breakStart : '', breakEnd: hasBreak ? breakEnd : '', slotMinutes, daysAhead, weekdays: [...new Set(weekdays)].sort() };
+    const breakNote = hasBreak ? ` (พัก ${breakStart}-${breakEnd})` : '';
     if (bulk) {
       const departments = await connection.query(`SELECT id,name FROM departments WHERE id IN (${departmentIds.map(() => '?').join(',')}) AND is_active=1 ORDER BY id FOR UPDATE`, departmentIds);
       if (departments.length !== departmentIds.length) {
@@ -986,35 +1439,21 @@ app.patch('/api/admin/booking-settings', requireAdmin, requireRoles('admin','cli
       }
       for (const department of departments) {
         await connection.query('INSERT INTO system_settings (setting_key,setting_value) VALUES (?,?) ON DUPLICATE KEY UPDATE setting_value=VALUES(setting_value)', [`department_booking_${department.id}`, JSON.stringify(settings)]);
-        await writeAudit(connection, req.admin, 'booking_settings_updated', 'department', department.id, `${department.name}: ${startTime}-${endTime}, ${slotMinutes} นาที, ${slotCapacity} คน`);
+        await writeAudit(connection, req.admin, 'booking_settings_updated', 'department', department.id, `${department.name}: ${startTime}-${endTime}${breakNote}, ${slotMinutes} นาที, ${slotCapacity} คน`);
       }
     } else if (departmentId == null) {
-      const entries = { booking_enabled: bookingEnabled ? '1' : '0', slot_capacity: String(slotCapacity), booking_start_time: startTime, booking_end_time: endTime, booking_slot_minutes: String(slotMinutes), booking_days_ahead: String(daysAhead), booking_weekdays: JSON.stringify(settings.weekdays) };
+      const entries = { booking_enabled: bookingEnabled ? '1' : '0', slot_capacity: String(slotCapacity), booking_start_time: startTime, booking_end_time: endTime, booking_break_start: settings.breakStart, booking_break_end: settings.breakEnd, booking_slot_minutes: String(slotMinutes), booking_days_ahead: String(daysAhead), booking_weekdays: JSON.stringify(settings.weekdays) };
       for (const [key, value] of Object.entries(entries)) await connection.query('INSERT INTO system_settings (setting_key,setting_value) VALUES (?,?) ON DUPLICATE KEY UPDATE setting_value=VALUES(setting_value)', [key, value]);
-      await writeAudit(connection, req.admin, 'booking_settings_updated', 'system_setting', 'booking', `${startTime}-${endTime}, ${slotMinutes} นาที, ${slotCapacity} คน`);
+      await writeAudit(connection, req.admin, 'booking_settings_updated', 'system_setting', 'booking', `${startTime}-${endTime}${breakNote}, ${slotMinutes} นาที, ${slotCapacity} คน`);
     } else {
       const departments = await connection.query('SELECT name FROM departments WHERE id=? LIMIT 1 FOR UPDATE', [departmentId]);
       if (!departments.length) { await connection.rollback(); return res.status(404).json({ error: 'ไม่พบแผนก' }); }
       await connection.query('INSERT INTO system_settings (setting_key,setting_value) VALUES (?,?) ON DUPLICATE KEY UPDATE setting_value=VALUES(setting_value)', [`department_booking_${departmentId}`, JSON.stringify(settings)]);
-      await writeAudit(connection, req.admin, 'booking_settings_updated', 'department', departmentId, `${departments[0].name}: ${startTime}-${endTime}, ${slotMinutes} นาที, ${slotCapacity} คน`);
+      await writeAudit(connection, req.admin, 'booking_settings_updated', 'department', departmentId, `${departments[0].name}: ${startTime}-${endTime}${breakNote}, ${slotMinutes} นาที, ${slotCapacity} คน`);
     }
-    await connection.commit(); res.json({ ok: true, ...(bulk ? { departmentIds } : departmentId == null ? {} : { departmentId }), ...settings });
+    const responseSettings = { bookingEnabled, slotCapacity, startTime, endTime, ...(hasBreak || Object.hasOwn(req.body, 'breakStart') || Object.hasOwn(req.body, 'breakEnd') ? { breakStart: settings.breakStart, breakEnd: settings.breakEnd } : {}), slotMinutes, daysAhead, weekdays: settings.weekdays };
+    await connection.commit(); res.json({ ok: true, ...(bulk ? { departmentIds } : departmentId == null ? {} : { departmentId }), ...responseSettings });
   } catch (error) { await connection?.rollback(); console.error(error); res.status(500).json({ error: 'บันทึกจำนวนผู้รับบริการไม่สำเร็จ' }); }
-  finally { connection?.release(); }
-});
-
-app.patch('/api/admin/display-settings', requireAdmin, requireRoles('admin'), async (req, res) => {
-  const youtubeUrl = String(req.body.youtubeUrl || '').trim();
-  if (youtubeUrl && !/^https?:\/\/(?:www\.)?(?:youtube\.com\/(?:watch\?v=|shorts\/|embed\/)|youtu\.be\/)[A-Za-z0-9_-]{6,}/i.test(youtubeUrl)) {
-    return res.status(400).json({ error: 'กรุณาใส่ลิงก์ YouTube ให้ถูกต้อง' });
-  }
-  let connection;
-  try {
-    connection = await pool.getConnection(); await connection.beginTransaction();
-    await connection.query("INSERT INTO system_settings (setting_key,setting_value) VALUES ('display_youtube_url',?) ON DUPLICATE KEY UPDATE setting_value=VALUES(setting_value)", [youtubeUrl]);
-    await writeAudit(connection, req.admin, 'display_video_updated', 'system_setting', 'display_youtube_url', youtubeUrl || 'removed');
-    await connection.commit(); res.json({ ok: true, youtubeUrl });
-  } catch (error) { await connection?.rollback(); console.error(error); res.status(500).json({ error: 'บันทึกลิงก์วิดีโอไม่สำเร็จ' }); }
   finally { connection?.release(); }
 });
 
@@ -1025,37 +1464,73 @@ app.get('/api/admin/display-videos', requireAdmin, requireRoles('admin'), async 
   finally { connection?.release(); }
 });
 
-app.post('/api/admin/display-videos/upload', requireAdmin, requireRoles('admin'), express.raw({ type: 'video/mp4', limit: '200mb' }), async (req, res) => {
-  const title = String(req.query.title || '').trim().slice(0, 180), body = req.body;
-  if (!title || !Buffer.isBuffer(body) || body.length < 12 || body.subarray(4, 8).toString('ascii') !== 'ftyp') return res.status(400).json({ error: 'กรุณาเลือกไฟล์ MP4 ที่ถูกต้องและระบุชื่อวิดีโอ' });
+app.post('/api/admin/display-videos/upload', requireAdmin, requireRoles('admin'), async (req, res) => {
+  const title = String(req.query.title || '').trim().slice(0, 180);
+  const contentType = String(req.get('content-type') || '').toLowerCase();
+  if (!title || !contentType.startsWith('video/mp4')) return res.status(400).json({ error: 'กรุณาเลือกไฟล์ MP4 ที่ถูกต้องและระบุชื่อวิดีโอ' });
   let metadata; try { metadata = parseVideoMetadata(req.query); } catch { return res.status(400).json({ error: 'แผนกหรือช่วงเวลาเผยแพร่ไม่ถูกต้อง' }); }
+  const maxBytes = 200 * 1024 * 1024;
   const filename = `${crypto.randomUUID()}.mp4`, file = path.join(mediaDirectory, filename);
-  let connection;
+  let connection, fileWritten = false, totalBytes = 0;
   try {
-    await fs.mkdir(mediaDirectory, { recursive: true }); await fs.writeFile(file, body, { flag: 'wx', mode: 0o600 });
+    await fs.mkdir(mediaDirectory, { recursive: true });
+    await new Promise((resolve, reject) => {
+      const output = createWriteStream(file, { flags: 'wx', mode: 0o600 });
+      fileWritten = true;
+      const headerChunks = [];
+      let headerBytes = 0, settled = false;
+      const fail = (status, message) => {
+        if (settled) return;
+        settled = true;
+        const done = () => reject(Object.assign(new Error(message), { status }));
+        if (output.closed) return done();
+        output.once('close', done);
+        output.destroy();
+      };
+      output.on('error', error => { if (!settled) { settled = true; reject(error); } });
+      output.on('finish', () => {
+        if (settled) return;
+        const header = Buffer.concat(headerChunks);
+        if (totalBytes < 12 || header.subarray(4, 8).toString('ascii') !== 'ftyp') {
+          return fail(400, 'กรุณาเลือกไฟล์ MP4 ที่ถูกต้องและระบุชื่อวิดีโอ');
+        }
+        settled = true;
+        resolve();
+      });
+      req.on('aborted', () => fail(499, 'ยกเลิกการอัปโหลด'));
+      req.on('error', error => { if (!settled) { settled = true; output.destroy(); reject(error); } });
+      req.on('data', chunk => {
+        if (settled) return;
+        totalBytes += chunk.length;
+        if (totalBytes > maxBytes) { req.resume(); return fail(413, 'ไฟล์วิดีโอมีขนาดเกิน 200 MB'); }
+        if (headerBytes < 12) {
+          const take = chunk.subarray(0, 12 - headerBytes);
+          headerChunks.push(take);
+          headerBytes += take.length;
+          if (headerBytes >= 12 && Buffer.concat(headerChunks).subarray(4, 8).toString('ascii') !== 'ftyp') {
+            req.resume();
+            return fail(400, 'กรุณาเลือกไฟล์ MP4 ที่ถูกต้องและระบุชื่อวิดีโอ');
+          }
+        }
+        if (!output.write(chunk)) {
+          req.pause();
+          output.once('drain', () => { if (!settled) req.resume(); });
+        }
+      });
+      req.on('end', () => { if (!settled) output.end(); });
+    });
     connection = await pool.getConnection(); await connection.beginTransaction();
     const [orderRow] = await connection.query('SELECT COALESCE(MAX(sort_order),0)+1 next_order FROM display_videos');
     const result = await connection.query("INSERT INTO display_videos (title,source_type,media_filename,starts_at,ends_at,sort_order,created_by) VALUES (?,'local',?,?,?,?,?)", [title,filename,metadata.startsAt,metadata.endsAt,orderRow.next_order,req.admin.id]);
     await saveVideoDepartments(connection, result.insertId, metadata.departmentIds);
-    await writeAudit(connection, req.admin, 'display_video_uploaded', 'display_video', result.insertId, `${title} (${Math.ceil(body.length / 1048576)} MB)`);
+    await writeAudit(connection, req.admin, 'display_video_uploaded', 'display_video', result.insertId, `${title} (${Math.ceil(totalBytes / 1048576)} MB)`);
     await connection.commit(); res.status(201).json({ id: result.insertId });
-  } catch (error) { await connection?.rollback(); await fs.unlink(file).catch(() => {}); console.error(error); res.status(500).json({ error: 'อัปโหลดวิดีโอไม่สำเร็จ' }); }
-  finally { connection?.release(); }
-});
-
-app.post('/api/admin/display-videos/reorder', requireAdmin, requireRoles('admin'), async (req, res) => {
-  const ids = req.body.ids;
-  if (!Array.isArray(ids) || !ids.length || ids.some(id => !Number.isSafeInteger(id) || id < 1) || new Set(ids).size !== ids.length) return res.status(400).json({ error: 'ลำดับวิดีโอไม่ถูกต้อง' });
-  let connection;
-  try {
-    connection = await pool.getConnection(); await connection.beginTransaction();
-    const rows = await connection.query(`SELECT id FROM display_videos WHERE id IN (${ids.map(() => '?').join(',')}) FOR UPDATE`, ids);
-    if (rows.length !== ids.length) { await connection.rollback(); return res.status(409).json({ error: 'รายการวิดีโอเปลี่ยนแปลง กรุณาโหลดใหม่' }); }
-    for (let index = 0; index < ids.length; index++) await connection.query('UPDATE display_videos SET sort_order=? WHERE id=?', [index + 1, ids[index]]);
-    await writeAudit(connection, req.admin, 'display_videos_reordered', 'display_video', null, `${ids.length} รายการ`);
-    await connection.commit(); res.json({ ok: true });
-  } catch (error) { await connection?.rollback(); console.error(error); res.status(500).json({ error: 'จัดลำดับวิดีโอไม่สำเร็จ' }); }
-  finally { connection?.release(); }
+  } catch (error) {
+    await connection?.rollback();
+    if (fileWritten) await fs.unlink(file).catch(() => {});
+    if (error.status) { if (!res.headersSent && !res.destroyed) res.status(error.status).json({ error: error.message }); return; }
+    console.error(error); if (!res.headersSent && !res.destroyed) res.status(500).json({ error: 'อัปโหลดวิดีโอไม่สำเร็จ' });
+  } finally { connection?.release(); }
 });
 
 app.post('/api/admin/display-videos', requireAdmin, requireRoles('admin'), async (req, res) => {
@@ -1203,7 +1678,7 @@ app.post('/api/admin/staff/:id/reset-password', requireAdmin, requireRoles('admi
   finally { connection?.release(); }
 });
 
-app.use('/api/kiosk/v1', createKioskRouter({ pool, getBookingSettings, getSystemSettings, slotsFromSettings, bookingDateAllowed, bookAppointment, checkIn, queueDisplay }));
+app.use('/api/kiosk/v1', createKioskRouter({ pool, getBookingSettings, getHospitalHolidays, getSystemSettings, slotsFromSettings, bookingDateAllowed, bookAppointment, checkIn, queueDisplay, publishQueueEvent }));
 
 const port = Number(process.env.PORT || 3000);
 app.listen(port, process.env.API_HOST || '127.0.0.1', () => console.log(`MediQueue API listening on ${port}`));

@@ -23,7 +23,12 @@ const request = (port, url, options = {}) => new Promise((resolve, reject) => {
 test('LAN handler forwards API requests to loopback and restricts static files', async t => {
   const api = http.createServer((req, res) => {
     let body = ''; req.on('data', chunk => { body += chunk; });
-    req.on('end', () => { res.writeHead(201, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ path: req.url, method: req.method, auth: req.headers.authorization, forwarded: req.headers['x-forwarded-for'], body })); });
+    req.on('end', () => {
+      const headers = { 'Content-Type': 'application/json' };
+      if (req.url === '/api/cached-media') headers['Cache-Control'] = 'public, max-age=3600';
+      res.writeHead(201, headers);
+      res.end(JSON.stringify({ path: req.url, method: req.method, auth: req.headers.authorization, forwarded: req.headers['x-forwarded-for'], body }));
+    });
   });
   const apiPort = await listen(api), web = http.createServer(createHandler({ apiPort })), port = await listen(web);
   try {
@@ -31,6 +36,8 @@ test('LAN handler forwards API requests to loopback and restricts static files',
       const response = await request(port, '/api/check-in?test=1', { method: 'POST', headers: { Authorization: 'Bearer synthetic-session', 'Content-Type': 'application/json', 'X-Forwarded-For': 'spoofed' }, body: '{"test":true}' });
       assert.equal(response.status, 201); assert.equal(response.headers['cache-control'], 'no-store');
       assert.deepEqual(JSON.parse(response.body), { path: '/api/check-in?test=1', method: 'POST', auth: 'Bearer synthetic-session', forwarded: '127.0.0.1', body: '{"test":true}' });
+      const cached = await request(port, '/api/cached-media');
+      assert.equal(cached.status, 201); assert.equal(cached.headers['cache-control'], 'public, max-age=3600');
     });
     await t.test('pages work; malformed paths and unknown hosts cannot expose local secrets', async () => {
       assert.equal((await request(port, '/checkin.html')).status, 200);

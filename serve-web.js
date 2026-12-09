@@ -28,7 +28,7 @@ function createHandler({ root = path.join(projectRoot, 'dist'), apiPort = 3000, 
       headers['x-forwarded-for'] = String(req.socket.remoteAddress || '').replace(/^::ffff:/, '');
       const upstream = http.request({ hostname: '127.0.0.1', port: apiPort, method: req.method, path: req.url, headers, timeout: 25000 }, response => {
         for (const [name, value] of Object.entries(response.headers)) if (!hopHeaders.has(name) && value !== undefined) res.setHeader(name, value);
-        res.setHeader('Cache-Control', 'no-store');
+        if (!response.headers['cache-control']) res.setHeader('Cache-Control', 'no-store');
         res.writeHead(response.statusCode); response.pipe(res);
         response.on('error', () => res.destroy());
       });

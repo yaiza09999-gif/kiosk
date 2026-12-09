@@ -4,7 +4,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
-    <meta name="theme-color" content="#102c4c"><link rel="icon" href="../assets/ctr-moph.png">
+    <meta name="theme-color" content="#0a4f3c"><link rel="icon" href="../assets/ctr-moph.png">
     <title>ระบบเจ้าหน้าที่ — โรงพยาบาลจัตุรัส</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -12,7 +12,8 @@
         href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&family=Manrope:wght@600;700&display=swap"
         rel="stylesheet">
     <link rel="stylesheet" href="../styles.css?v=10">
-    <link rel="stylesheet" href="../theme.css?v=5-formal-navy">
+    <link rel="stylesheet" href="../theme.css?v=15-blue-mode">
+    <script src="../theme-toggle.js?v=3"></script>
 </head>
 
 <body>
@@ -49,7 +50,8 @@
                 <div class="header-actions"><label class="queue-department-label">แผนก<select id="departmentFilter">
                             <option value="">ทุกแผนก (ภาพรวม)</option>
                         </select></label><label>วันที่<input id="dashboardDate" type="date"></label><button
-                        id="callNextQueue" type="button" disabled>🔊 เรียกคิวถัดไป</button><button id="testVoice"
+                        id="callNextQueue" type="button" disabled>🔊 เรียกคิวถัดไป</button><button
+                        id="recallCurrentQueue" type="button" disabled>🔁 เรียกคิวซ้ำ</button><button id="testVoice"
                         type="button">ทดสอบเสียง</button><button id="refresh">↻ รีเฟรช</button></div>
             </header>
             <section class="stats">
@@ -142,7 +144,7 @@
         </form>
     </dialog>
     <div class="toast" id="toast"></div>
-    <script src="../app.js?v=40"></script>
+    <script src="../app.js?v=43"></script>
 </body>
 
 </html>

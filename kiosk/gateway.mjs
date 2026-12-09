@@ -8,7 +8,7 @@ import { pathToFileURL } from 'node:url';
 const root = import.meta.dirname;
 const assets = new Map([['/', 'index.html'], ...['index.html','style.css','app.js','api-config.js','api-client.js','data/thai-address.json','assets/ctr-moph.png'].map(name => ['/' + name, name])]);
 const types = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.json': 'application/json; charset=utf-8', '.png': 'image/png' };
-const routes = new Set(['/patients','/patients/lookup','/patients/duplicate-check','/appointments/lookup','/appointments','/availability','/check-ins','/visit-requests']);
+const routes = new Set(['/patients','/patients/lookup','/patients/duplicate-check','/patients/phone','/appointments/lookup','/appointments','/availability','/check-ins','/visit-requests']);
 
 export async function createGateway(config, { allowInsecureLoopback = false } = {}) {
   const upstream = new URL(config.baseUrl);
@@ -19,6 +19,10 @@ export async function createGateway(config, { allowInsecureLoopback = false } = 
   if (!/^[a-z0-9][a-z0-9_-]{0,39}$/.test(credentials.kioskId || '') || !/^mqk_[A-Za-z0-9_-]{43}$/.test(credentials.apiKey || '')) throw new Error('Invalid device credentials');
   const ca = config.caFile ? await fs.readFile(config.caFile) : undefined;
   if (config.location && (!Number.isFinite(config.location.latitude) || Math.abs(config.location.latitude) > 90 || !Number.isFinite(config.location.longitude) || Math.abs(config.location.longitude) > 180 || !Number.isFinite(config.location.accuracy) || config.location.accuracy < 0)) throw new Error('Invalid installed kiosk location');
+  const kioskMode = config.kioskMode === 'department' ? 'department' : 'registration';
+  const departmentCode = typeof config.departmentCode === 'string' && /^[A-Z0-9_-]{2,10}$/i.test(config.departmentCode.trim()) ? config.departmentCode.trim().toUpperCase() : '';
+  if (config.kioskMode !== undefined && !['registration', 'department'].includes(config.kioskMode)) throw new Error('Invalid kioskMode');
+  if (kioskMode === 'department' && !departmentCode) throw new Error('Department kiosk requires departmentCode');
   const transport = upstream.protocol === 'https:' ? https : http;
   const send = (res, status, data) => { res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' }); res.end(JSON.stringify(data)); };
   const server = http.createServer(async (req, res) => {
@@ -63,6 +67,7 @@ export async function createGateway(config, { allowInsecureLoopback = false } = 
             // Never forward headers/cookies or non-JSON errors from upstream.
             if (route === '/config' && incoming.statusCode === 200) data.hasFixedLocation = Boolean(config.location);
             if (route === '/config' && incoming.statusCode === 200) data.environment = config.demoMode === true ? 'demo' : 'live';
+            if (route === '/config' && incoming.statusCode === 200) { data.kioskMode = kioskMode; data.departmentCode = departmentCode; }
             send(res, incoming.statusCode || 502, data);
           } catch { send(res, 502, { error: 'API response unavailable' }); }
         });
@@ -79,7 +84,7 @@ export async function createGateway(config, { allowInsecureLoopback = false } = 
       const name = assets.get(url.pathname);
       let data = await fs.readFile(path.join(root, name));
       if (name === 'api-config.js') {
-        data = Buffer.from('window.HOSPITAL_API_CONFIG = Object.freeze(' + JSON.stringify({ baseUrl: '/api/v1', timeoutMs: 10000, allowMock: config.demoMode === true }) + ');');
+        data = Buffer.from('window.HOSPITAL_API_CONFIG = Object.freeze(' + JSON.stringify({ baseUrl: '/api/v1', timeoutMs: 10000, allowMock: config.demoMode === true, kioskMode, departmentCode }) + ');');
       }
       if (name === 'index.html' && config.demoMode === true) {
         data = Buffer.from(data.toString('utf8').replace('<body>', '<body><aside id="demoEnvironmentBanner" role="status" style="background:#fff1b8;color:#6b3700;padding:12px 20px;text-align:center;font:700 18px Tahoma,sans-serif;border-bottom:3px solid #d48806">ระบบทดสอบเท่านั้น — ข้อมูลผู้ป่วยและพิกัดเป็นข้อมูลสมมติ ไม่ใช่ระบบให้บริการจริง</aside>'));

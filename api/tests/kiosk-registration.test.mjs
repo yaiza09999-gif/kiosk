@@ -74,7 +74,8 @@ test('registration connects the supplied kiosk via a secret-free local gateway',
       await request('/patients', profile, 409);
       const found = await request('/patients/lookup', { key: profile.citizenId }); assert.equal(found.patient.name, 'Synthetic Kiosk');
       patientId = found.patient.patientId;
-      await request('/patients/lookup', { key: profile.phone }, 400);
+      assert.equal((await request('/patients/lookup', { key: profile.phone })).patient, null);
+      await request('/patients/lookup', { key: '12345' }, 400);
     });
     await t.test('patient handles cannot be forged or reused by another device; unconfigured services fail closed', async () => {
       await request('/appointments/lookup', { patientId: 'forged' }, 401);
@@ -221,6 +222,17 @@ test('staff assignment is authorized, capacity checked, atomic and audited', asy
     const futureBody = await future.json(); assert.equal(futureBody.status, 'confirmed');
     const [futureRow] = await db.query('SELECT checked_in_at FROM appointments WHERE id=?', [futureBody.appointmentId]); assert.equal(futureRow.checked_in_at, null);
     const list = await (await fetch(origin + '/api/admin/new-registrations?date=' + clock.today, { headers: { Authorization: `Bearer ${admin}` } })).json(); assert.equal(list.total, 0);
+    // Dismissing an abandoned kiosk registration clears it from pending list while keeping profile and audit trail.
+    const abandonedId = await register('0123456789038');
+    const beforeDismiss = await (await fetch(origin + '/api/admin/new-registrations?date=' + clock.today, { headers: { Authorization: `Bearer ${admin}` } })).json();
+    assert.equal(beforeDismiss.total, 1);
+    assert.equal((await post('/api/admin/new-registrations/' + abandonedId + '/dismiss', { date: clock.today }, clinic)).status, 403);
+    assert.equal((await post('/api/admin/new-registrations/' + abandonedId + '/dismiss', { date: 'invalid' }, reception)).status, 400);
+    assert.equal((await post('/api/admin/new-registrations/' + abandonedId + '/dismiss', { date: clock.today }, reception)).status, 200);
+    const afterDismiss = await (await fetch(origin + '/api/admin/new-registrations?date=' + clock.today, { headers: { Authorization: `Bearer ${admin}` } })).json();
+    assert.equal(afterDismiss.total, 0);
+    const [dismissAudit] = await db.query("SELECT COUNT(*) total FROM system_audit_logs WHERE action='new_patient_dismissed' AND target_id=?", [abandonedId]);
+    assert.equal(dismissAudit.total, 1);
   } finally { await fixture.close(); }
 });
 

@@ -41,7 +41,13 @@ test('kiosk API authenticates each device, shares booking rules and checks in id
   const booking = extra => ({ departmentCode: 'MED', date: clock.today, time: '09:00', patientName: 'Synthetic kiosk patient', nationalId: citizenId(1), symptoms: 'Synthetic test', ...extra });
   try {
     await t.test('missing, wrong, disabled or mismatched credentials are rejected', async () => {
-      for (const options of [{ kioskId: '' }, { apiKey: '' }, { apiKey: token() }, { kioskId: 'unknown' }, { kioskId: 'disabled', apiKey: disabledKey }, { kioskId: 'display-only', apiKey: key }]) await request('/status', { ...options, expected: 401 });
+      for (const options of [{ kioskId: '' }, { apiKey: '' }, { apiKey: token() }, { kioskId: 'unknown' }, { kioskId: 'disabled', apiKey: token() }, { kioskId: 'display-only', apiKey: key }]) {
+        const body = await request('/status', { ...options, expected: 401 });
+        assert.equal(body.code, 'KIOSK_UNAUTHORIZED');
+      }
+      const disabledBody = await request('/status', { kioskId: 'disabled', apiKey: disabledKey, expected: 401 });
+      assert.equal(disabledBody.code, 'KIOSK_DISABLED');
+      assert.match(disabledBody.error, /ปิดให้บริการชั่วคราว/);
       const status = await request('/status'); assert.equal(status.device.id, 'front-desk'); assert.equal(status.apiVersion, '1');
       assert.ok(!JSON.stringify(status).includes(key)); assert.ok(!JSON.stringify(status).includes('tokenHash'));
     });

@@ -2,20 +2,21 @@
 <html lang="th" class="system-settings-page">
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="theme-color" content="#102c4c"><link rel="icon" href="../assets/ctr-moph.png">
+  <meta name="theme-color" content="#0a4f3c"><link rel="icon" href="../assets/ctr-moph.png">
   <title>ตั้งค่าระบบ — MediQueue</title>
   <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&family=Manrope:wght@600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="../styles.css?v=12">
-  <link rel="stylesheet" href="../theme.css?v=5-formal-navy">
-  <link rel="stylesheet" href="settings.css?v=6">
+  <link rel="stylesheet" href="../theme.css?v=15-blue-mode">
+  <link rel="stylesheet" href="settings.css?v=15-quiz-simple">
+  <script src="../theme-toggle.js?v=3"></script>
 </head>
 <body>
   <header class="settings-header"><a href="./" class="settings-brand"><span><img class="hospital-logo" width="80" height="80" src="../assets/ctr-moph.png" alt="โลโก้โรงพยาบาลจัตุรัส"></span><strong>โรงพยาบาลจัตุรัส</strong></a><nav><a href="./">← กลับ Dashboard</a><button id="logout">ออกจากระบบ</button></nav></header>
   <main class="settings-main">
     <section class="settings-heading"><div><p>จัดการการให้บริการ</p><h1>ตั้งค่าระบบ</h1><span id="currentUser">กำลังโหลดข้อมูล…</span></div><span class="settings-state" id="saveState">กดบันทึกเมื่อแก้ไขข้อมูลเสร็จ</span></section>
     <div class="settings-layout">
-    <nav class="settings-shortcuts" aria-label="เมนูตั้งค่า"><span class="nav-caption">หมวดการตั้งค่า</span><a href="#booking">การจองคิว</a><a href="#operations">การตั้งค่าทั่วไป</a><a href="#displaySettings">หน้าจอคิวและเสียง</a><a href="#departments">จัดการแผนก</a><a href="staff.html">บัญชีเจ้าหน้าที่</a><a href="../display.html" target="_blank" rel="noopener">หน้าจอแสดงคิว ↗</a></nav>
+    <nav class="settings-shortcuts" aria-label="เมนูตั้งค่า"><span class="nav-caption">หมวดการตั้งค่า</span><a href="#booking">การจองคิว</a><a href="#holidays">วันหยุดโรงพยาบาล</a><a href="#operations">การตั้งค่าทั่วไป</a><a href="#kioskDevices">จัดการตู้ Kiosk</a><a href="#kioskQuiz">คำถามคัดกรอง Kiosk</a><a href="#displaySettings">หน้าจอคิวและเสียง</a><a href="#departments">จัดการแผนก</a><a href="#systemHealth">สถานะระบบ</a><a href="staff.html">บัญชีเจ้าหน้าที่</a><a href="../display.html" target="_blank" rel="noopener">หน้าจอแสดงคิว ↗</a></nav>
     <div class="settings-content">
 
     <section class="settings-panel" id="booking">
@@ -28,6 +29,8 @@
         <label>สถานะการรับคิว<select id="bookingEnabled" required><option value="true">เปิดรับคิว</option><option value="false">ปิดรับคิว</option></select></label>
         <label>เวลาเริ่มรับคิว<input id="startTime" type="time" required></label>
         <label>เวลาสิ้นสุด<input id="endTime" type="time" required></label>
+        <label>เริ่มพักเที่ยง <small>(ไม่บังคับ)</small><input id="breakStart" type="time"></label>
+        <label>สิ้นสุดพักเที่ยง <small>(ไม่บังคับ)</small><input id="breakEnd" type="time"></label>
         <label>ระยะเวลาต่อช่วง<select id="slotMinutes" required><option value="10">10 นาที</option><option value="15">15 นาที</option><option value="20">20 นาที</option><option value="30">30 นาที</option><option value="60">60 นาที</option></select></label>
         <label>จำนวนคนต่อช่วง<input id="slotCapacity" type="number" min="1" max="100" required></label>
         <label>เปิดให้จองภายใน (วันปฏิทิน)<input id="daysAhead" type="number" min="1" max="60" required><small>เช่น 5 คือ ตั้งแต่วันนี้ภายใน 5 วัน โดยแสดงเฉพาะวันให้บริการ</small></label>
@@ -36,6 +39,16 @@
         </fieldset>
       </form>
       <details id="bookingComparison" hidden><summary>ดูค่าปัจจุบันแยกตามแผนก</summary><div class="settings-table-wrap"><table><thead><tr><th>แผนก</th><th>การรับคิวปัจจุบัน</th></tr></thead><tbody id="bookingComparisonRows"></tbody></table></div></details>
+    </section>
+
+    <section class="settings-panel" id="holidays">
+      <div class="settings-panel-head"><div><p>ปฏิทินให้บริการ</p><h2>วันหยุดนักขัตฤกษ์ / วันปิดให้บริการพิเศษ</h2></div><span class="status-pill" id="holidayCount">0 วัน</span></div>
+      <form id="holidayForm" class="department-create holiday-create">
+        <label>วันที่หยุดให้บริการ<input id="holidayDate" type="date" required></label>
+        <label>ชื่อวันหยุด / เหตุผล<input id="holidayName" maxlength="120" placeholder="เช่น วันสงกรานต์, วันหยุดราชการ" required></label>
+        <button type="submit">+ เพิ่มวันหยุด</button>
+      </form>
+      <div class="settings-table-wrap"><table><thead><tr><th>วันที่</th><th>ชื่อวันหยุด / เหตุผล</th><th>จัดการ</th></tr></thead><tbody id="holidayRows"><tr><td colspan="3">กำลังโหลดรายการวันหยุด…</td></tr></tbody></table></div>
     </section>
 
     <section class="settings-panel" id="operations">
@@ -49,31 +62,91 @@
           <label>จำนวนคิวสูงสุดต่อผู้ป่วยต่อวัน<input id="maxPatientBookings" type="number" min="1" max="20" required></label>
           <label>ข้อความเมื่อปิดรับคิว<input id="bookingClosedMessage" maxlength="200" required></label>
         </div></div>
-        <div class="setting-group checkin-settings"><div class="setting-group-title"><strong>การเช็กอินที่ตู้ Kiosk</strong><small>กำหนดเวลาและรัศมีสำหรับตู้ที่ลงทะเบียนแล้ว ไม่เปิดให้ผู้ป่วยเช็กอินผ่านเว็บ</small></div><div class="setting-group-fields three-columns">
+        <div class="setting-group checkin-settings"><div class="setting-group-title"><strong>การเช็กอินและตู้ Kiosk</strong><small>กำหนดเวลา รัศมี และการออกคิวอัตโนมัติสำหรับตู้ที่ลงทะเบียนแล้ว ไม่เปิดให้ผู้ป่วยเช็กอินผ่านเว็บ</small></div><div class="setting-group-fields four-columns">
           <label>สถานะเช็กอินที่ตู้<select id="checkinEnabled"><option value="true">เปิดใช้งาน</option><option value="false">ปิดใช้งาน</option></select></label>
           <label>เช็กอินก่อนนัดได้ (นาที)<input id="checkinEarlyMinutes" type="number" min="0" max="720" required></label>
           <label>รัศมีเช็กอิน (เมตร)<input id="checkinRadiusMeters" type="number" min="25" max="5000" required></label>
+          <label>ออกเลขคิวอัตโนมัติที่ตู้<select id="kioskAutoQueue"><option value="true">ออกคิวทันทีหลังคัดแยก</option><option value="false">รอเจ้าหน้าที่กดจัดคิว</option></select></label>
         </div></div>
         <div class="settings-form-actions"><button type="submit">บันทึกการตั้งค่าทั่วไป</button><small>ค่าขีดจำกัดและการเช็กอินมีผลทันที</small></div>
       </form>
     </section>
 
+    <section class="settings-panel" id="kioskDevices">
+      <div class="settings-panel-head"><div><p>อุปกรณ์จุดบริการ</p><h2>จัดการตู้ Kiosk</h2></div><span class="status-pill" id="kioskDeviceSummary">กำลังโหลด…</span></div>
+      <p class="settings-notice">ควบคุมการเปิด/ปิดใช้งานตู้ Kiosk และสิทธิ์เช็กอินไม่ต้องใช้ GPS ได้จากที่นี่ (การสร้างคีย์ตู้ใหม่ยังคงทำผ่าน <code>kiosk-device.mjs</code> เพื่อความปลอดภัย)</p>
+      <div class="settings-table-wrap"><table><thead><tr><th>รหัสตู้ / ชื่อจุดติดตั้ง</th><th>สิทธิ์</th><th>สถานะตู้</th><th>เช็กอินไม่ต้องใช้ GPS</th></tr></thead><tbody id="kioskDeviceRows"><tr><td colspan="4">กำลังโหลดรายชื่อตู้ Kiosk…</td></tr></tbody></table></div>
+    </section>
+
+    <section class="settings-panel" id="kioskQuiz">
+      <div class="settings-panel-head">
+        <div><p>แบบคัดกรองอาการหน้าตู้</p><h2>ตั้งค่าคำถามคัดกรอง Kiosk</h2></div>
+        <div class="video-head-actions">
+          <button type="button" class="table-action" id="previewKioskQuizBtn">👁️ ลองกดทดสอบเหมือนหน้าตู้</button>
+          <span class="status-pill" id="kioskQuizStatus">กำลังโหลด…</span>
+        </div>
+      </div>
+      <p class="settings-notice">คลิกที่ตัวเลือกใดก็ได้เพื่อแก้ไขข้อความหรือเปลี่ยนแผนกปลายทาง และกด <strong>ลองกดทดสอบเหมือนหน้าตู้</strong> เพื่อดูหน้าตาจริงก่อนบันทึก</p>
+
+      <div class="quiz-tabs" id="quizTabs" role="tablist" aria-label="ประเภทชุดคำถาม">
+        <button type="button" role="tab" data-quiz-tab="main" aria-selected="true">🏥 คำถามหลักหน้าตู้</button>
+        <button type="button" role="tab" data-quiz-tab="sub" aria-selected="false">📋 คำถามย่อยทั้งหมด</button>
+      </div>
+
+      <div id="quizSubPicker" class="quiz-sub-list" hidden></div>
+
+      <div id="quizBreadcrumb" class="quiz-breadcrumb" hidden>
+        <button type="button" class="table-action" id="quizBackBtn">← กลับคำถามก่อนหน้า</button>
+        <span id="quizBreadcrumbLabel"></span>
+      </div>
+
+      <div class="quiz-editor-box" id="quizEditorBox">
+        <div class="quiz-question-top">
+          <label class="quiz-question-field">ข้อความคำถามที่แสดงบนหน้าจอตู้ Kiosk<input id="quizQuestionText" maxlength="240" placeholder="เช่น วันนี้ท่านมีอาการอะไรมา?"></label>
+          <button type="button" class="table-action danger" id="deleteQuizNodeBtn" hidden>ลบคำถามนี้</button>
+        </div>
+        <div class="quiz-choices-head">
+          <strong>ตัวเลือกคำตอบ (<span id="quizChoiceCount">0</span> ข้อ)</strong>
+          <button type="button" class="table-action" id="addQuizChoiceBtn">+ เพิ่มตัวเลือกใหม่</button>
+        </div>
+        <div id="quizChoicesList" class="quiz-choices-list"></div>
+      </div>
+
+      <div class="settings-form-actions quiz-footer-actions" id="quizSaveBar">
+        <div class="quiz-save-wrap">
+          <button type="button" id="saveKioskQuizBtn">บันทึกคำถามทั้งหมด</button>
+          <span id="quizDirtyHint" class="quiz-dirty-hint" hidden>● มีการแก้ไขที่ยังไม่บันทึก</span>
+        </div>
+        <button type="button" class="table-action danger" id="resetKioskQuizBtn">คืนค่าเริ่มต้นทั้งหมด</button>
+      </div>
+    </section>
+
     <section class="settings-panel" id="displaySettings" hidden>
-      <div class="settings-panel-head"><div><p>สื่อและการประกาศ</p><h2>หน้าจอคิวและเสียง</h2></div><a href="../display.html" target="_blank" rel="noopener">เปิดหน้าจอคิว ↗</a></div>
-      <form id="soundSettingsForm" class="settings-form">
+      <div class="settings-panel-head"><div><p>สื่อและการประกาศ</p><h2>หน้าจอคิวและเสียง</h2></div><div class="video-head-actions"><button type="button" class="table-action" id="clearVoiceCache">ล้างแคชเสียงเรียกคิว</button><a class="table-action" href="../display.html" target="_blank" rel="noopener">เปิดหน้าจอคิว ↗</a></div></div>
+      <form id="soundSettingsForm" class="settings-form display-control-form">
         <label>จำนวนครั้งที่ประกาศเสียง<select id="announcementRepeats" disabled><option value="1">1 ครั้ง</option><option value="2">2 ครั้ง</option><option value="3">3 ครั้ง</option></select><small>เสียงภาษาไทยเรียกซ้ำต่อการเรียกหนึ่งคิว</small></label>
-        <div class="settings-form-actions"><button type="submit" disabled>บันทึกเสียงเรียกคิว</button><small>หน้าจอคิวจะรับค่าใหม่ภายใน 1 นาที</small></div>
+        <label>เวลาสลับเข้าวิดีโอ (วินาที)<input id="displayVideoDelaySeconds" type="number" min="5" max="120" value="12" disabled required><small>แสดงเลขคิวกี่วินาทีก่อนสลับเล่นวิดีโอ</small></label>
+        <label class="display-announcement-field">ข้อความประกาศบนหน้าจอคิว <small>(เว้นว่างเพื่อซ่อนแถบประกาศ)</small><input id="displayAnnouncement" maxlength="300" disabled placeholder="เช่น โรงพยาบาลเปิดให้บริการฉีดวัคซีนไข้หวัดใหญ่ฟรี ที่ชั้น 2"></label>
+        <div class="settings-form-actions"><button type="submit" disabled>บันทึกการตั้งค่าหน้าจอและเสียง</button><small>หน้าจอคิวจะรับค่าใหม่ภายใน 1 นาที</small></div>
       </form>
       <div id="videoSettingsPanel" class="video-manager">
-        <div class="settings-panel-head"><div><h3>วิดีโอความรู้</h3><p>จัดการสื่อ YouTube และ MP4 ที่เล่นบนหน้าจอคิว</p></div><div class="video-head-actions"><a class="table-action" href="staff.html#videoSettingsPanel">อัปโหลด MP4 →</a><span id="videoStatus" class="status-pill">กำลังโหลด…</span></div></div>
+        <div class="settings-panel-head"><div><h3>วิดีโอความรู้</h3><p>จัดการสื่อ YouTube และ MP4 ที่เล่นบนหน้าจอคิว</p></div><div class="video-head-actions"><span id="videoStatus" class="status-pill">กำลังโหลด…</span></div></div>
         <form id="videoSettingsForm" class="settings-form">
           <label>ชื่อวิดีโอ<input id="videoTitle" maxlength="180" required placeholder="เช่น การป้องกันโรคเบาหวาน"></label>
           <label>ลิงก์ YouTube<input id="youtubeUrl" type="url" required placeholder="https://www.youtube.com/watch?v=..."></label>
           <div class="settings-form-actions"><button type="submit">+ เพิ่ม YouTube</button></div>
         </form>
+        <details class="mp4-upload-details">
+          <summary>+ อัปโหลดวิดีโอ MP4 ในเครื่อง (เล่นได้แม้อินเทอร์เน็ตขัดข้อง)</summary>
+          <form id="localVideoForm" class="settings-form">
+            <label>ชื่อวิดีโอในเครื่อง<input id="localVideoTitle" maxlength="180" required placeholder="เช่น วิธีล้างมือให้ถูกต้อง"></label>
+            <label>ไฟล์ MP4 ไม่เกิน 200 MB<input id="localVideoFile" type="file" accept="video/mp4,.mp4" required></label>
+            <div class="settings-form-actions"><button type="submit">อัปโหลด MP4</button></div>
+            <small id="localVideoProgress" class="mp4-progress"></small>
+          </form>
+        </details>
         <p id="videoError" role="alert" hidden></p><button id="reloadVideos" class="table-action" type="button" hidden>โหลดวิดีโออีกครั้ง</button>
         <div class="settings-table-wrap"><table><thead><tr><th>ชื่อวิดีโอ</th><th>สถานะ</th><th>จัดการ</th></tr></thead><tbody id="videoRows"></tbody></table></div>
-        <div id="videoPreviewWrap" class="video-preview" hidden><button id="closeVideoPreview" class="table-action" type="button">ปิดตัวอย่าง</button><iframe id="videoPreview" title="ตัวอย่างวิดีโอ YouTube" allow="autoplay; encrypted-media" allowfullscreen></iframe></div>
       </div>
     </section>
 
@@ -83,7 +156,15 @@
       <div class="settings-table-wrap"><table><thead><tr><th>ชื่อแผนก</th><th>รหัส</th><th>สถานะ</th><th>จัดการ</th></tr></thead><tbody id="departmentRows"></tbody></table></div>
     </section>
 
-    <section class="settings-links"><a href="staff.html"><strong>บัญชีเจ้าหน้าที่และสิทธิ์</strong><span>เพิ่มบัญชี กำหนดสิทธิ์ เปลี่ยนรหัสผ่าน และดูประวัติ →</span></a><a href="#displaySettings"><strong>หน้าจอคิวและเสียง</strong><span>ตั้งค่าเสียงและจัดการวิดีโอในหมวดเดียว →</span></a></section>
+    <section class="settings-panel" id="systemHealth">
+      <div class="settings-panel-head"><div><p>การดูแลรักษา</p><h2>สถานะระบบ</h2></div><div class="video-head-actions"><button type="button" class="table-action" id="refreshSystemStatus">รีเฟรชสถานะ</button></div></div>
+      <div class="health-grid" id="systemHealthCards">
+        <article class="health-card"><small>สถานะฐานข้อมูล</small><strong id="healthDatabase">—</strong><span id="healthUptime">กำลังตรวจสอบ…</span></article>
+        <article class="health-card"><small>พื้นที่สื่อ MP4 และเสียง</small><strong id="healthMediaUsage">—</strong><span id="healthVoiceUsage">—</span></article>
+      </div>
+    </section>
+
+    <section class="settings-links"><a href="staff.html"><strong>บัญชีเจ้าหน้าที่และสิทธิ์</strong><span>เพิ่มบัญชี กำหนดสิทธิ์ และเปลี่ยนรหัสผ่าน →</span></a><a href="#displaySettings"><strong>หน้าจอคิวและเสียง</strong><span>ตั้งค่าเสียงและจัดการวิดีโอในหมวดเดียว →</span></a></section>
     </div>
     </div>
   </main>
@@ -104,5 +185,22 @@
       <div class="review-actions"><button id="cancelVideoEdit" class="table-action" type="button">ยกเลิก</button><button type="submit">บันทึกรายละเอียด</button></div>
     </form>
   </dialog>
-  <div id="toast" class="settings-toast" role="status"></div><script src="settings.js?v=15"></script>
+  <dialog id="departmentRenameDialog" aria-labelledby="departmentRenameTitle">
+    <form id="departmentRenameForm" class="video-edit-form">
+      <input id="departmentRenameId" type="hidden">
+      <div class="dialog-heading"><div><p>จัดการแผนก</p><h2 id="departmentRenameTitle">แก้ไขชื่อแผนก</h2></div><button id="closeDepartmentRename" class="table-action" type="button" aria-label="ปิด">ปิด</button></div>
+      <label>ชื่อแผนกใหม่<input id="departmentRenameName" maxlength="120" required></label>
+      <div class="review-actions"><button id="cancelDepartmentRename" class="table-action" type="button">ยกเลิก</button><button type="submit">บันทึกชื่อใหม่</button></div>
+    </form>
+  </dialog>
+  <dialog id="quizPreviewDialog" aria-labelledby="quizPreviewTitle">
+    <div class="video-edit-form quiz-preview-body">
+      <div class="dialog-heading">
+        <div><p>ทดลองใช้งานจริง</p><h2 id="quizPreviewTitle">ตัวอย่างหน้าจอตู้ Kiosk</h2></div>
+        <button id="closeQuizPreview" class="table-action" type="button">ปิด</button>
+      </div>
+      <div id="quizPreviewContent" class="quiz-preview-stage"></div>
+    </div>
+  </dialog>
+  <div id="toast" class="settings-toast" role="status"></div><script src="settings.js?v=23-no-backup-ui"></script>
 </body></html>

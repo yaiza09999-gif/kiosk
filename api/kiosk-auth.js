@@ -30,7 +30,8 @@ export function requireKiosk() {
       const device = registry.devices.find(item => item.id === id);
       const actual = Buffer.from(kioskTokenHash(match[1]), 'hex');
       const expected = Buffer.from(device?.tokenHash || '0'.repeat(64), 'hex');
-      if (!crypto.timingSafeEqual(actual, expected) || !device?.enabled) return res.status(401).json({ code: 'KIOSK_UNAUTHORIZED', error: 'คีย์หรือรหัสตู้ไม่ถูกต้อง' });
+      if (!device || !crypto.timingSafeEqual(actual, expected)) return res.status(401).json({ code: 'KIOSK_UNAUTHORIZED', error: 'คีย์หรือรหัสตู้ไม่ถูกต้อง' });
+      if (!device.enabled) return res.status(401).json({ code: 'KIOSK_DISABLED', error: 'ตู้เครื่องนี้ปิดให้บริการชั่วคราว กรุณาติดต่อเจ้าหน้าที่' });
       req.kiosk = { id: device.id, name: device.name, permissions: device.permissions, trustedCheckin: device.trustedCheckin === true };
       next();
     } catch {

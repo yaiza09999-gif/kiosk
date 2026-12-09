@@ -32,7 +32,7 @@
   const toast = message => { const el = $('#toast'); el.textContent = message; el.classList.add('show'); setTimeout(() => el.classList.remove('show'), 2200) };
   const labels = { confirmed: 'รอมาโรงพยาบาล', checked_in: 'กำลังรอตรวจ', in_exam: 'กำลังตรวจ', completed: 'เสร็จสิ้น', cancelled: 'ยกเลิก' };
   const esc = value => String(value ?? '').replace(/[&<>'"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' }[c]));
-  let departments = [], dashboardRequest = 0, appointmentsRequest = 0, newRegistrationsRequest = 0, newRegistrationsPage = 1, callingNext = false;
+  let departments = [], dashboardRequest = 0, appointmentsRequest = 0, newRegistrationsRequest = 0, newRegistrationsPage = 1, callingNext = false, recallingCurrent = false, examiningCountValue = 0;
   const selectedDepartment = () => departments.find(item => String(item.id) === $('#departmentFilter').value);
   const departmentId = () => selectedDepartment()?.id || null;
   function updateDepartmentUi() {
@@ -46,9 +46,15 @@
     $('#callNextQueue').disabled = callingNext || !selected || !isToday;
     $('#callNextQueue').textContent = callingNext ? 'กำลังเรียกคิว…' : '🔊 เรียกคิวถัดไป';
     $('#callNextQueue').title = !selected ? 'กรุณาเลือกแผนกก่อนเรียกคิว' : !isToday ? 'เรียกคิวได้เฉพาะวันนี้' : `เรียกคิวแผนก${selected.name}`;
+    const recallBtn = $('#recallCurrentQueue');
+    if (recallBtn) {
+      recallBtn.disabled = recallingCurrent || !selected || !isToday || examiningCountValue < 1;
+      recallBtn.textContent = recallingCurrent ? 'กำลังเรียกซ้ำ…' : '🔁 เรียกคิวซ้ำ';
+      recallBtn.title = !selected ? 'กรุณาเลือกแผนกก่อน' : !isToday ? 'เรียกซ้ำได้เฉพาะวันนี้' : examiningCountValue < 1 ? 'ยังไม่มีคิวที่กำลังตรวจในแผนกนี้' : `เรียกซ้ำคิวปัจจุบันของแผนก${selected.name}`;
+    }
   }
   async function login(event) { event?.preventDefault(); $('#loginError').textContent = ''; $('#adminShell').hidden = true; try { if (event) { const response = await fetch(state.url + '/api/admin/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: $('#username').value, password: $('#password').value }) }); const result = await response.json(); if (!response.ok) throw new Error(result.error || 'เข้าสู่ระบบไม่สำเร็จ'); state.key = result.token; sessionStorage.setItem('mq_admin_session', state.key) } const me = await api('/api/admin/me'); state.role = me.user.role; state.departmentId = me.user.departmentId; state.departmentName = me.user.departmentName || ''; state.departmentCode = me.user.departmentCode || ''; applyRoleUi(); await loadDepartments(); $('#loginView').hidden = true; $('#adminShell').hidden = false; await Promise.all([loadDashboard(), loadAppointments()]) } catch (error) { sessionStorage.removeItem('mq_admin_session'); state.key = ''; state.role = ''; $('#adminShell').hidden = true; $('#loginView').hidden = false; if (event) $('#loginError').textContent = error.message } }
-  function applyRoleUi() { const roles = { admin: ['AD', 'ผู้ดูแลระบบ'], clinic: ['CL', `เจ้าหน้าที่ห้องตรวจ${state.departmentName ? ' · ' + state.departmentName : ''}`], reception: ['PR', 'ประชาสัมพันธ์'] }; const role = roles[state.role] || ['ST', 'เจ้าหน้าที่']; $('#staffRoleBadge').textContent = role[0]; $('#staffRoleLabel').textContent = role[1]; $('#staffManagementLink').hidden = state.role !== 'admin'; $('#systemSettingsLink').hidden = !['admin', 'clinic'].includes(state.role); if (state.departmentCode) $('#queueDisplayLink').href = `../display.html?department=${encodeURIComponent(state.departmentCode)}`; const canCall = ['admin', 'clinic'].includes(state.role); $('#callNextQueue').hidden = !canCall; $('#testVoice').hidden = !canCall }
+  function applyRoleUi() { const roles = { admin: ['AD', 'ผู้ดูแลระบบ'], clinic: ['CL', `เจ้าหน้าที่ห้องตรวจ${state.departmentName ? ' · ' + state.departmentName : ''}`], reception: ['PR', 'ประชาสัมพันธ์'] }; const role = roles[state.role] || ['ST', 'เจ้าหน้าที่']; $('#staffRoleBadge').textContent = role[0]; $('#staffRoleLabel').textContent = role[1]; $('#staffManagementLink').hidden = state.role !== 'admin'; $('#systemSettingsLink').hidden = !['admin', 'clinic'].includes(state.role); if (state.departmentCode) $('#queueDisplayLink').href = `../display.html?department=${encodeURIComponent(state.departmentCode)}`; const canCall = ['admin', 'clinic'].includes(state.role); $('#callNextQueue').hidden = !canCall; if ($('#recallCurrentQueue')) $('#recallCurrentQueue').hidden = !canCall; $('#testVoice').hidden = !canCall }
   async function loadDashboard() {
     const requestId = ++dashboardRequest;
     loadNewRegistrations();
@@ -57,7 +63,9 @@
       const data = await api('/api/admin/dashboard?' + params);
       if (requestId !== dashboardRequest) return;
       const s = data.summary || {};
-      $('#statTotal').textContent = Number(s.total || 0); $('#statConfirmed').textContent = Number(s.confirmed || 0); $('#statCheckedIn').textContent = Number(s.checked_in || 0); $('#examiningCount').textContent = `กำลังตรวจ ${Number(s.in_exam || 0)} ราย`; $('#statCompleted').textContent = Number(s.completed || 0);
+      examiningCountValue = Number(s.in_exam || 0);
+      $('#statTotal').textContent = Number(s.total || 0); $('#statConfirmed').textContent = Number(s.confirmed || 0); $('#statCheckedIn').textContent = Number(s.checked_in || 0); $('#examiningCount').textContent = `กำลังตรวจ ${examiningCountValue} ราย`; $('#statCompleted').textContent = Number(s.completed || 0);
+      updateDepartmentUi();
       const max = Math.max(...data.departments.map(x => Number(x.total)), 1);
       $('#departmentBars').innerHTML = data.departments.map(x => `<button class="department-bar" type="button" data-department-id="${Number(x.id)}"><span class="bar-head"><span>${esc(x.name)}</span><strong>${Number(x.total)} คิว</strong></span><span class="bar-track"><span class="bar-fill" style="width:${Number(x.total) / max * 100}%"></span></span></button>`).join('');
     } catch (error) { if (requestId === dashboardRequest) toast(error.message) }
@@ -65,7 +73,6 @@
   async function loadNewRegistrations() {
     const requestId = ++newRegistrationsRequest, section = $('#newRegistrationsSection');
     if (!['admin', 'reception'].includes(state.role)) { section.hidden = true; $('#newRegistrationRows').replaceChildren(); return; }
-    section.hidden = false;
     $('#newRegistrationPrev').disabled = true; $('#newRegistrationNext').disabled = true;
     try {
       const data = await api('/api/admin/new-registrations?' + new URLSearchParams({ date: $('#dashboardDate').value, page: newRegistrationsPage }));
@@ -73,16 +80,34 @@
       const rows = Array.isArray(data.rows) ? data.rows : [], total = Number(data.total || 0);
       newRegistrationsPage = Number(data.page || 1);
       const pages = Number(data.pages || 1);
+      if (total === 0) {
+        section.hidden = true;
+        $('#newRegistrationCount').textContent = '0 รายการ';
+        $('#newRegistrationPageInfo').textContent = 'หน้า 1 / 1';
+        $('#newRegistrationRows').replaceChildren();
+        return;
+      }
+      section.hidden = false;
       $('#newRegistrationPageInfo').textContent = `หน้า ${newRegistrationsPage} / ${pages}`;
       $('#newRegistrationPrev').disabled = newRegistrationsPage <= 1;
       $('#newRegistrationNext').disabled = newRegistrationsPage >= pages;
       $('#newRegistrationCount').textContent = total > rows.length ? `แสดง ${rows.length} จาก ${total} รายการ` : `${total} รายการ`;
-      $('#newRegistrationRows').innerHTML = rows.length ? rows.map(row => `<tr><td><div class="patient"><strong>${esc(row.name)}</strong><small>${esc(row.patientIdentifier?.label || 'เลขบัตรประชาชน')}: ${esc(row.patientIdentifier?.masked || '')}</small><small class="patient-symptoms"><b>เหตุผล / อาการที่แจ้ง:</b> ${esc(row.symptoms || 'ยังไม่ได้ระบุ')}</small></div></td><td>${esc(row.registeredAt)}</td><td><span class="badge confirmed">${row.status === 'returning_patient' ? 'ผู้มีประวัติ · ไม่มีนัด' : 'ผู้ป่วยใหม่'}</span></td><td><p>ยังไม่ออกเลขคิว · รอเจ้าหน้าที่เลือกแผนก</p><button type="button" class="assign-queue" data-id="${esc(row.id)}" data-name="${esc(row.name)}" data-visit-id="${esc(row.visitRequestId || '')}" data-reason="${esc(row.symptoms || '')}">จัดคิว</button></td></tr>`).join('') : '<tr><td colspan="4" class="empty">ไม่มีผู้ป่วยจากตู้รอจัดคิวในวันที่เลือก</td></tr>';
+      const parseRecommendation = text => {
+        const match = /^\[แผนกแนะนำ:\s*(.+?)\s*\(([A-Z0-9_-]{2,10})\)\]/.exec(String(text || ''));
+        return match ? { name: match[1], code: match[2] } : null;
+      };
+      $('#newRegistrationRows').innerHTML = rows.map(row => {
+        const rec = parseRecommendation(row.symptoms);
+        const recBadge = rec ? `<small class="recommended-dept"><span class="badge ${rec.code === 'ER' ? 'cancelled' : 'checked_in'}">แนะนำ: ${esc(rec.name)}</span></small>` : '';
+        return `<tr><td><div class="patient"><strong>${esc(row.name)}</strong><small>${esc(row.patientIdentifier?.label || 'เลขบัตรประชาชน')}: ${esc(row.patientIdentifier?.masked || '')}</small>${recBadge}<small class="patient-symptoms"><b>เหตุผล / อาการที่แจ้ง:</b> ${esc(row.symptoms || 'ยังไม่ได้ระบุ')}</small></div></td><td>${esc(row.registeredAt)}</td><td><span class="badge confirmed">${row.status === 'returning_patient' ? 'ผู้มีประวัติ · ไม่มีนัด' : 'ผู้ป่วยใหม่'}</span></td><td><p>ยังไม่ออกเลขคิว · รอเจ้าหน้าที่เลือกแผนก</p><div class="registration-actions"><button type="button" class="assign-queue" data-id="${esc(row.id)}" data-name="${esc(row.name)}" data-visit-id="${esc(row.visitRequestId || '')}" data-reason="${esc(row.symptoms || '')}" data-rec-code="${esc(rec?.code || '')}" data-rec-name="${esc(rec?.name || '')}">จัดคิว</button><button type="button" class="dismiss-registration" data-id="${esc(row.id)}" data-name="${esc(row.name)}" data-visit-id="${esc(row.visitRequestId || '')}">ยกเลิกรายการ</button></div></td></tr>`;
+      }).join('');
     } catch (error) {
       if (requestId !== newRegistrationsRequest) return;
-      $('#newRegistrationCount').textContent = '—';
-      $('#newRegistrationPageInfo').textContent = 'โหลดรายการไม่สำเร็จ';
-      $('#newRegistrationRows').innerHTML = `<tr><td colspan="4" class="empty">${esc(error.message)}</td></tr>`;
+      if (!section.hidden) {
+        $('#newRegistrationCount').textContent = '—';
+        $('#newRegistrationPageInfo').textContent = 'โหลดรายการไม่สำเร็จ';
+        $('#newRegistrationRows').innerHTML = `<tr><td colspan="4" class="empty">${esc(error.message)}</td></tr>`;
+      }
     }
   }
   function changeNewRegistrationPage(delta) {
@@ -102,15 +127,36 @@
   assignDialog.addEventListener('close', clearAssignment);
   assignDialog.addEventListener('cancel', event => { if (assignmentBusy) event.preventDefault(); });
   $('#assignQueueCancel').addEventListener('click', () => { if (!assignmentBusy) assignDialog.close(); });
-  $('#newRegistrationRows').addEventListener('click', event => {
+  $('#newRegistrationRows').addEventListener('click', async event => {
+    const dismiss = event.target.closest('.dismiss-registration');
+    if (dismiss && ['admin','reception'].includes(state.role)) {
+      if (dismiss.disabled) return;
+      const name = dismiss.dataset.name || 'ผู้ป่วยรายนี้';
+      if (!confirm(`ยืนยันยกเลิกรายการรอจัดคิวของ “${name}” หรือไม่?\nรายการนี้จะถูกนำออกจากหน้าจอ (ข้อมูลประวัติผู้ป่วยยังคงเก็บไว้ในระบบ)`)) return;
+      dismiss.disabled = true;
+      try {
+        await api(`/api/admin/new-registrations/${encodeURIComponent(dismiss.dataset.id)}/dismiss`, {
+          method: 'POST',
+          body: JSON.stringify({ date: $('#dashboardDate').value, visitRequestId: dismiss.dataset.visitId || null })
+        });
+        toast('ยกเลิกรายการรอจัดคิวแล้ว');
+        await loadNewRegistrations();
+      } catch (error) {
+        toast(error.message);
+        dismiss.disabled = false;
+      }
+      return;
+    }
     const button = event.target.closest('.assign-queue');
     if (!button || assignmentBusy || !['admin','reception'].includes(state.role)) return;
     clearAssignment(); assigningPatient = button.dataset.id;
     assigningVisit = button.dataset.visitId || '';
     $('#assignQueuePatient').textContent = button.dataset.name;
     $('#assignQueueReason').textContent = button.dataset.reason || 'ผู้ป่วยยังไม่ได้ระบุอาการ กรุณาสอบถามเพิ่มเติม';
-    $('#assignQueueDepartment').innerHTML = '<option value="">เลือกแผนก</option>' + departments.filter(item => item.is_active).map(item => `<option value="${Number(item.id)}">${esc(item.name)}</option>`).join('');
-    $('#assignQueueDepartment').value = String(departmentId() || '');
+    const activeDepartments = departments.filter(item => item.is_active);
+    $('#assignQueueDepartment').innerHTML = '<option value="">เลือกแผนก</option>' + activeDepartments.map(item => `<option value="${Number(item.id)}">${esc(item.name)}</option>`).join('');
+    const recommended = activeDepartments.find(item => (button.dataset.recCode && item.code === button.dataset.recCode) || (button.dataset.recName && item.name === button.dataset.recName));
+    $('#assignQueueDepartment').value = String(recommended?.id || departmentId() || '');
     $('#assignQueueSubmit').disabled = false;
     assignDialog.showModal();
   });
@@ -161,7 +207,7 @@
       state.total = data.total; $('#resultCount').textContent = `${data.total} รายการ`;
       const pages = Math.max(1, Math.ceil(data.total / data.limit)); $('#pageInfo').textContent = `หน้า ${data.page} / ${pages}`; $('#prevPage').disabled = data.page <= 1; $('#nextPage').disabled = data.page >= pages;
       const canExamine = ['admin', 'clinic'].includes(state.role);
-      $('#appointmentRows').innerHTML = data.rows.length ? data.rows.map(row => `<tr><td><strong>${esc(row.queue_number)}</strong></td><td><div class="patient"><strong>${esc(row.patient_name)}</strong><small>${esc(row.phone)}</small>${renderPatientIdentifier(row)}<small class="patient-symptoms"><b>อาการ:</b> ${esc(row.symptoms || 'ไม่ระบุ')}</small></div></td><td>${esc(row.department)}</td><td>${formatDate(row.appointment_date)} · ${String(row.appointment_time).slice(0, 5)}</td><td><span class="badge ${row.status}">${labels[row.status]}</span></td><td><div class="queue-actions"><select class="status-select" data-id="${row.id}">${Object.entries(labels).map(([value, label]) => `<option value="${value}" ${row.status === value ? 'selected' : ''}>${label}</option>`).join('')}</select>${canExamine && row.status === 'checked_in' ? `<button class="call-queue" type="button" data-id="${row.id}">🔊 เรียกคิว</button>` : ''}${canExamine && row.status === 'in_exam' ? `<button class="call-queue repeat-call" type="button" data-id="${row.id}">🔊 เรียกซ้ำ</button><button class="complete-visit" type="button" data-id="${row.id}">✓ เสร็จและเรียกคิวถัดไป</button>` : ''}</div></td></tr>`).join('') : '<tr><td colspan="6" class="empty">ไม่พบรายการนัดหมายในแผนกและวันที่เลือก</td></tr>';
+      $('#appointmentRows').innerHTML = data.rows.length ? data.rows.map(row => `<tr><td><strong>${esc(row.queue_number)}</strong></td><td><div class="patient"><strong>${esc(row.patient_name)}</strong><small>${esc(row.phone)}</small>${renderPatientIdentifier(row)}<small class="patient-symptoms"><b>อาการ:</b> ${esc(row.symptoms || 'ไม่ระบุ')}</small></div></td><td>${esc(row.department)}</td><td>${formatDate(row.appointment_date)} · ${String(row.appointment_time).slice(0, 5)}</td><td><span class="badge ${row.status}">${labels[row.status]}</span></td><td><div class="queue-actions"><select class="status-select" data-id="${row.id}">${Object.entries(labels).map(([value, label]) => `<option value="${value}" ${row.status === value ? 'selected' : ''}>${label}</option>`).join('')}</select>${canExamine && row.status === 'checked_in' ? `<button class="call-queue" type="button" data-id="${row.id}">🔊 เรียกคิว</button>` : ''}${canExamine && row.status === 'in_exam' ? `<button class="call-queue repeat-call" type="button" data-id="${row.id}">🔊 เรียกซ้ำ</button><button class="complete-visit" type="button" data-id="${row.id}">✓ เสร็จและเรียกคิวถัดไป</button><button class="skip-queue" type="button" data-id="${row.id}" data-queue="${esc(row.queue_number)}">↩ ข้ามคิว</button>` : ''}</div></td></tr>`).join('') : '<tr><td colspan="6" class="empty">ไม่พบรายการนัดหมายในแผนกและวันที่เลือก</td></tr>';
     } catch (error) { if (requestId === appointmentsRequest) toast(error.message) }
   }
   function changeQueueView() {
@@ -215,7 +261,18 @@
   async function callQueue(button) { const originalText = button.textContent; button.disabled = true; button.textContent = 'กำลังเรียก…'; try { const result = await api(`/api/admin/appointments/${button.dataset.id}/call`, { method: 'POST', body: JSON.stringify({ departmentId: departmentId() }) }); speakQueue(result.queueNumber, result.department); toast(`${originalText.includes('ซ้ำ') ? 'เรียกซ้ำ' : 'เรียกคิว'} ${result.queueNumber} · ${result.department}`); await Promise.all([loadDashboard(), loadAppointments()]) } catch (error) { toast(error.message); button.disabled = false; button.textContent = originalText } }
   $('#appointmentRows').addEventListener('click', async event => {
     const callButton = event.target.closest('.call-queue'), completeButton = event.target.closest('.complete-visit');
+    const skipButton = event.target.closest('.skip-queue');
     if (callButton) return callQueue(callButton);
+    if (skipButton) {
+      if (skipButton.disabled || !confirm(`ข้ามคิว ${skipButton.dataset.queue} กลับไปสถานะกำลังรอตรวจหรือไม่?\n(ผู้ป่วยยังเก็บเลขคิวเดิมไว้และสามารถเรียกใหม่ได้)`)) return;
+      skipButton.disabled = true; skipButton.textContent = 'กำลังข้าม…';
+      try {
+        const result = await api(`/api/admin/appointments/${skipButton.dataset.id}/skip`, { method: 'POST', body: JSON.stringify({ departmentId: departmentId() }) });
+        toast(`ข้ามคิว ${result.queueNumber} กลับไปรอเรียกแล้ว`);
+        await Promise.all([loadDashboard(), loadAppointments()]);
+      } catch (error) { toast(error.message); skipButton.disabled = false; skipButton.textContent = '↩ ข้ามคิว'; }
+      return;
+    }
     if (!completeButton || !confirm('ยืนยันว่าตรวจเสร็จแล้ว และเรียกผู้ป่วยคิวถัดไปทันที?')) return;
     const selected = selectedDepartment();
     if (!selected) return toast('กรุณาเลือกแผนกก่อน');
@@ -228,6 +285,18 @@
     } catch (error) { toast(error.message); completeButton.disabled = false; completeButton.textContent = '✓ เสร็จและเรียกคิวถัดไป'; }
   });
   $('#testVoice').addEventListener('click', () => { speakQueue('TEST-001', 'จุดบริการผู้ป่วย'); toast('กำลังทดสอบเสียงเรียกคิว') });
+  $('#recallCurrentQueue')?.addEventListener('click', async () => {
+    const selected = selectedDepartment();
+    if (!selected || $('#recallCurrentQueue').disabled) return;
+    recallingCurrent = true; updateDepartmentUi();
+    try {
+      const result = await api('/api/admin/queue/current/recall', { method: 'POST', body: JSON.stringify({ departmentId: selected.id }) });
+      speakQueue(result.queueNumber, result.department);
+      toast(`เรียกซ้ำคิว ${result.queueNumber} · ${result.department} (ครั้งที่ ${result.callCount})`);
+      await Promise.all([loadDashboard(), loadAppointments()]);
+    } catch (error) { toast(error.message); }
+    finally { recallingCurrent = false; updateDepartmentUi(); }
+  });
   $('#callNextQueue').addEventListener('click', async () => {
     const selected = selectedDepartment();
     if (!selected || $('#callNextQueue').disabled) return;
@@ -261,7 +330,7 @@
   const apiUrl = location.origin;
   const $ = s => document.querySelector(s);
   const queueView = $('#queueView'), videoView = $('#videoView'), video = $('#educationVideo'), localVideo = $('#localEducationVideo'), fallback = $('#videoFallback');
-  let lastCallKey = '', queueTimer = 0, mediaPlaylist = [], mediaIndex = 0, educationVisible = false, departmentCode = '', soundEnabled = false, soundContext = null, announcementRepeats = 1;
+  let lastCallKey = '', queueTimer = 0, mediaPlaylist = [], mediaIndex = 0, educationVisible = false, departmentCode = '', soundEnabled = false, soundContext = null, announcementRepeats = 1, videoDelayMs = 12000;
   let youtubePlayer = null, youtubeReady = null, mediaGeneration = 0, mediaTimer = 0;
   const failedMedia = new Set();
   let queueRequest = null, initializing = false, queueOnline = false, lastUpdated = null;
@@ -317,6 +386,13 @@
     try {
       const settings = await fetchJson('/api/public-settings');
       announcementRepeats = Math.min(Math.max(Math.round(Number(settings.announcementRepeats)) || 1, 1), 3);
+      videoDelayMs = Math.min(Math.max(Math.round(Number(settings.displayVideoDelaySeconds)) || 12, 5), 120) * 1000;
+      const banner = $('#displayAnnouncementBanner'), text = $('#displayAnnouncementText');
+      if (banner && text) {
+        const message = String(settings.displayAnnouncement || '').trim();
+        text.textContent = message;
+        banner.hidden = !message;
+      }
     } catch (error) { console.error(error); }
   }
 
@@ -419,7 +495,7 @@
       if (changed) { mediaIndex = Math.max(0, next.findIndex(item => item.key === currentKey)); failedMedia.clear(); }
       if (changed && !next.length) showQueue(false);
       else if (changed && educationVisible) showEducation();
-      else if (changed && queueOnline && !queueTimer) queueTimer = setTimeout(showEducation, 12000);
+      else if (changed && queueOnline && !queueTimer) queueTimer = setTimeout(showEducation, videoDelayMs);
     } catch (error) { console.error(error) }
   }
 
@@ -455,7 +531,7 @@
     youtubePlayer?.pauseVideo?.();
     videoView.hidden = true;
     queueView.hidden = false;
-    if (scheduleVideo && queueOnline && mediaPlaylist.length) queueTimer = setTimeout(showEducation, 12000);
+    if (scheduleVideo && queueOnline && mediaPlaylist.length) queueTimer = setTimeout(showEducation, videoDelayMs);
   }
 
   function advanceMedia(failed = false) {
@@ -500,7 +576,7 @@
         $('#videoDepartment').textContent = `แผนก${data.department.name} · กรุณารอเรียกคิว`;
         showEducation();
       }
-      $('#upcomingQueues').innerHTML = data.upcoming?.length ? data.upcoming.map((item, index) => `<article><i>${index + 1}</i><strong>${queueLabel(item.queue_number)}</strong><span>${escapeHtml(item.department)}</span><small>${escapeHtml(item.appointment_time)} น. · รอประมาณ ${Number(item.estimated_wait_minutes) || 0} นาที</small></article>`).join('') : '<p class="empty">ยังไม่มีคิวรอตรวจ</p>';
+      $('#upcomingQueues').innerHTML = data.upcoming?.length ? data.upcoming.map((item, index) => `<article><i>${index + 1}</i><strong>${queueLabel(item.queue_number)}</strong><span>${escapeHtml(item.department)}</span><small>${item.appointment_time ? `${escapeHtml(item.appointment_time)} น. · ` : ''}รอประมาณ ${Number(item.estimated_wait_minutes) || 0} นาที</small></article>`).join('') : '<p class="empty">ยังไม่มีคิวรอตรวจ</p>';
       $('#recentQueues').innerHTML = data.recent?.length ? data.recent.map(item => `<article><strong>${queueLabel(item.queue_number)}</strong><span>${escapeHtml(item.department)}</span><small>${escapeHtml(item.called_time)} น.</small></article>`).join('') : '<p class="empty">ยังไม่มีการเรียกคิว</p>';
     } catch (error) {
       if (queueRequest !== controller || departmentCode !== code) return;
@@ -581,32 +657,17 @@
 (() => {
   'use strict';
   if (!document.documentElement.classList.contains('staff-page')) return;
-  const $ = s => document.querySelector(s); const token = sessionStorage.getItem('mq_admin_session'); const apiUrl = location.origin; let currentUser = null, staff = [], videos = [], departments = [];
+  const $ = s => document.querySelector(s); const token = sessionStorage.getItem('mq_admin_session'); const apiUrl = location.origin; let currentUser = null, staff = [], departments = [];
   if (!token) location.href = './';
   const api = async (path, options = {}) => { const response = await fetch(apiUrl + path, { ...options, headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}`, ...options.headers } }); const data = await response.json().catch(() => ({})); if (response.status === 401) { sessionStorage.removeItem('mq_admin_session'); document.body.hidden = true; location.replace('./'); throw new Error('กรุณาเข้าสู่ระบบใหม่') } if (sessionStorage.getItem('mq_admin_session') !== token) throw new Error('เซสชันเปลี่ยนแปลง กรุณาเข้าสู่ระบบใหม่'); if (!response.ok) throw new Error(data.error || 'เกิดข้อผิดพลาด'); return data };
   const toast = message => { const el = $('#toast'); el.textContent = message; el.classList.add('show'); setTimeout(() => el.classList.remove('show'), 2400) }; const esc = v => String(v ?? '').replace(/[&<>'"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' }[c])); const roleLabel = { admin: 'Admin', clinic: 'ห้องตรวจ', reception: 'ประชาสัมพันธ์' };
-  async function init() { try { const me = await api('/api/admin/me'); currentUser = me.user; $('#currentUser').textContent = `${currentUser.displayName} · ${roleLabel[currentUser.role]}${currentUser.departmentName ? ' · ' + currentUser.departmentName : ''}`; if (currentUser.role === 'admin') { const departmentData = await api('/api/admin/departments'); departments = departmentData.rows.filter(row => row.is_active); $('#staffDepartment').insertAdjacentHTML('beforeend', departments.map(row => `<option value="${row.id}">${esc(row.name)}</option>`).join('')); await Promise.all([loadStaff(), loadAudit(), loadVideoSettings()]) } else { $('#adminPanel').innerHTML = '<div class="restricted"><strong>ไม่มีสิทธิ์จัดการบัญชีเจ้าหน้าที่</strong><p>บัญชีของท่านสามารถเปลี่ยนรหัสผ่านของตนเองได้เท่านั้น</p></div>'; $('#auditPanel').hidden = true; $('#videoSettingsPanel').hidden = true } } catch (error) { toast(error.message) } }
+  async function init() { try { const me = await api('/api/admin/me'); currentUser = me.user; $('#currentUser').textContent = `${currentUser.displayName} · ${roleLabel[currentUser.role]}${currentUser.departmentName ? ' · ' + currentUser.departmentName : ''}`; if (currentUser.role === 'admin') { const departmentData = await api('/api/admin/departments'); departments = departmentData.rows.filter(row => row.is_active); $('#staffDepartment').insertAdjacentHTML('beforeend', departments.map(row => `<option value="${row.id}">${esc(row.name)}</option>`).join('')); await loadStaff() } else { $('#adminPanel').innerHTML = '<div class="restricted"><strong>ไม่มีสิทธิ์จัดการบัญชีเจ้าหน้าที่</strong><p>บัญชีของท่านสามารถเปลี่ยนรหัสผ่านของตนเองได้เท่านั้น</p></div>' } } catch (error) { toast(error.message) } }
   async function loadStaff() { const data = await api('/api/admin/staff'); staff = data.rows; $('#staffRows').innerHTML = staff.map(row => `<tr><td><strong>${esc(row.username)}</strong></td><td>${esc(row.display_name)}</td><td>${roleLabel[row.role]}</td><td>${esc(row.department_name || '-')}</td><td><span class="badge ${row.is_active ? 'active' : 'inactive'}">${row.is_active ? 'เปิดใช้งาน' : 'ปิดใช้งาน'}</span></td><td><div class="actions"><button data-edit="${row.id}">แก้ไข</button><button data-reset="${row.id}">ตั้งรหัสผ่าน</button><button class="delete" data-delete="${row.id}">ลบ</button></div></td></tr>`).join('') }
-  async function loadAudit() { const data = await api('/api/admin/audit-logs?limit=50'); const labels = { staff_created: 'เพิ่มบัญชี', staff_updated: 'แก้ไขบัญชี', staff_deleted: 'ลบบัญชี', staff_password_reset: 'รีเซ็ตรหัสผ่าน', appointment_status_changed: 'เปลี่ยนสถานะคิว', queue_called: 'เรียกคิว', patient_identifier_viewed: 'เปิดดูหมายเลขผู้ป่วย' }; $('#auditRows').innerHTML = data.rows.length ? data.rows.map(row => `<tr><td>${esc(String(row.created_at).replace('T', ' ').slice(0, 19))}</td><td>${esc(row.actor)}</td><td>${esc(labels[row.action] || row.action)}</td><td>${esc(row.details || '-')}</td></tr>`).join('') : '<tr><td colspan="4">ยังไม่มีประวัติการทำงาน</td></tr>' }
-  const youtubeId = url => { try { const parsed = new URL(url), host = parsed.hostname.replace(/^www\./, ''); if (host === 'youtu.be') return parsed.pathname.split('/')[1] || ''; if (host.endsWith('youtube.com')) return parsed.searchParams.get('v') || parsed.pathname.match(/^\/(?:shorts|embed)\/([^/?]+)/)?.[1] || '' } catch { } return '' };
-  function setupVideoMetadataFields() { const options = departments.map(row => `<option value="${row.id}">${esc(row.name)}</option>`).join(''); for (const [formId,prefix] of [['videoSettingsForm','youtubeVideo'],['localVideoForm','localVideo']]) { const form = $('#' + formId); if (!form || $('#' + prefix + 'Departments')) continue; form.insertAdjacentHTML('beforeend', `<div class="video-form-grid"><label>แผนกที่แสดง<select id="${prefix}Departments" multiple size="4">${options}</select><small>ไม่เลือก = ทุกแผนก</small></label><label>ช่วงเวลาเผยแพร่<input id="${prefix}StartsAt" type="datetime-local"><input id="${prefix}EndsAt" type="datetime-local"><small>เว้นว่างได้ หากต้องการแสดงตลอด</small></label></div>`); } }
-  const videoMetadata = prefix => ({ departmentIds: [...$('#' + prefix + 'Departments').selectedOptions].map(option => Number(option.value)), startsAt: $('#' + prefix + 'StartsAt').value, endsAt: $('#' + prefix + 'EndsAt').value });
-  async function loadVideoSettings() { const data = await api('/api/admin/display-videos'); videos = data.rows; const active = videos.filter(v => v.is_active).length; $('#videoStatus').textContent = `${videos.length} วิดีโอ · เปิด ${active}`; $('#videoStatus').className = `badge ${active ? 'active' : 'inactive'}`; $('#videoRows').innerHTML = videos.length ? videos.map((row, index) => { const scope = row.department_ids?.length ? row.department_ids.map(id => departments.find(item => Number(item.id) === Number(id))?.name).filter(Boolean).join(', ') : 'ทุกแผนก', schedule = row.starts_at || row.ends_at ? `${row.starts_at ? 'เริ่ม ' + String(row.starts_at).slice(0,16).replace('T',' ') : 'เริ่มทันที'} · ${row.ends_at ? 'สิ้นสุด ' + String(row.ends_at).slice(0,16).replace('T',' ') : 'ไม่สิ้นสุด'}` : 'แสดงตลอด'; return `<tr><td><strong>${esc(row.title)}</strong><small class="video-url">${row.source_type === 'local' ? 'MP4 ในเครื่อง' : esc(row.youtube_url)}</small><small>ลำดับที่ ${index + 1} · ${esc(scope)} · ${esc(schedule)}</small></td><td><span class="badge ${row.is_active ? 'active' : 'inactive'}">${row.is_active ? 'เปิดใช้งาน' : 'ปิดใช้งาน'}</span></td><td><div class="actions"><button data-video-up="${row.id}" ${index === 0 ? 'disabled' : ''}>↑</button><button data-video-down="${row.id}" ${index === videos.length - 1 ? 'disabled' : ''}>↓</button><button data-video-edit="${row.id}">แก้ไข</button><button data-video-preview="${row.id}">ดูตัวอย่าง</button><button data-video-toggle="${row.id}">${row.is_active ? 'ปิด' : 'เปิด'}</button><button class="delete" data-video-delete="${row.id}">ลบ</button></div></td></tr>` }).join('') : '<tr><td colspan="3">ยังไม่มีวิดีโอ กรุณาเพิ่มวิดีโอด้านบน</td></tr>' }
   function updateDepartmentField() { const clinic = $('#staffRole').value === 'clinic'; $('#staffDepartmentLabel').hidden = !clinic; $('#staffDepartment').required = clinic; if (!clinic) $('#staffDepartment').value = '' }
   function openCreate() { staffForm.reset(); $('#staffId').value = ''; $('#dialogTitle').textContent = 'เพิ่มเจ้าหน้าที่'; $('#staffUsername').disabled = false; $('#passwordLabel').hidden = false; $('#staffPassword').required = true; $('#staffActive').checked = true; updateDepartmentField(); staffDialog.showModal() }
   function openEdit(id) { const row = staff.find(item => Number(item.id) === Number(id)); if (!row) return; $('#staffId').value = row.id; $('#staffUsername').value = row.username; $('#staffUsername').disabled = true; $('#staffDisplayName').value = row.display_name; $('#staffRole').value = row.role; updateDepartmentField(); $('#staffDepartment').value = row.department_id || ''; $('#staffActive').checked = Boolean(row.is_active); $('#passwordLabel').hidden = true; $('#staffPassword').required = false; $('#dialogTitle').textContent = 'แก้ไขเจ้าหน้าที่'; staffDialog.showModal() }
   const staffDialog = $('#staffDialog'), staffForm = $('#staffForm'); $('#openCreate').addEventListener('click', openCreate); $('#staffRole').addEventListener('change', updateDepartmentField); staffDialog.querySelector('.close').addEventListener('click', () => staffDialog.close()); staffForm.addEventListener('submit', async event => { event.preventDefault(); const id = $('#staffId').value, departmentId = Number($('#staffDepartment').value) || null; try { if (id) await api('/api/admin/staff/' + id, { method: 'PATCH', body: JSON.stringify({ displayName: $('#staffDisplayName').value, role: $('#staffRole').value, departmentId, isActive: $('#staffActive').checked }) }); else await api('/api/admin/staff', { method: 'POST', body: JSON.stringify({ username: $('#staffUsername').value, displayName: $('#staffDisplayName').value, password: $('#staffPassword').value, role: $('#staffRole').value, departmentId }) }); staffDialog.close(); toast('บันทึกบัญชีเรียบร้อย'); await loadStaff() } catch (error) { toast(error.message) } });
-  $('#staffRows').addEventListener('click', async event => { const edit = event.target.closest('[data-edit]'), reset = event.target.closest('[data-reset]'), del = event.target.closest('[data-delete]'); if (edit) return openEdit(edit.dataset.edit); if (reset) { const password = prompt('กำหนดรหัสผ่านใหม่อย่างน้อย 8 ตัวอักษร'); if (!password) return; if (password.length < 8) return toast('รหัสผ่านต้องมีอย่างน้อย 8 ตัวอักษร'); try { await api('/api/admin/staff/' + reset.dataset.reset + '/reset-password', { method: 'POST', body: JSON.stringify({ newPassword: password }) }); toast('ตั้งรหัสผ่านใหม่เรียบร้อย'); await loadAudit() } catch (error) { toast(error.message) } return } if (del && confirm('ยืนยันการลบบัญชีเจ้าหน้าที่นี้?')) try { await api('/api/admin/staff/' + del.dataset.delete, { method: 'DELETE' }); toast('ลบบัญชีเรียบร้อย'); await Promise.all([loadStaff(), loadAudit()]) } catch (error) { toast(error.message) } });
+  $('#staffRows').addEventListener('click', async event => { const edit = event.target.closest('[data-edit]'), reset = event.target.closest('[data-reset]'), del = event.target.closest('[data-delete]'); if (edit) return openEdit(edit.dataset.edit); if (reset) { const password = prompt('กำหนดรหัสผ่านใหม่อย่างน้อย 8 ตัวอักษร'); if (!password) return; if (password.length < 8) return toast('รหัสผ่านต้องมีอย่างน้อย 8 ตัวอักษร'); try { await api('/api/admin/staff/' + reset.dataset.reset + '/reset-password', { method: 'POST', body: JSON.stringify({ newPassword: password }) }); toast('ตั้งรหัสผ่านใหม่เรียบร้อย') } catch (error) { toast(error.message) } return } if (del && confirm('ยืนยันการลบบัญชีเจ้าหน้าที่นี้?')) try { await api('/api/admin/staff/' + del.dataset.delete, { method: 'DELETE' }); toast('ลบบัญชีเรียบร้อย'); await loadStaff() } catch (error) { toast(error.message) } });
   $('#passwordForm').addEventListener('submit', async event => { event.preventDefault(); if ($('#newPassword').value !== $('#confirmPassword').value) return toast('รหัสผ่านใหม่ทั้งสองช่องไม่ตรงกัน'); try { await api('/api/admin/me/password', { method: 'PATCH', body: JSON.stringify({ currentPassword: $('#currentPassword').value, newPassword: $('#newPassword').value }) }); event.target.reset(); toast('เปลี่ยนรหัสผ่านเรียบร้อย') } catch (error) { toast(error.message) } });
-  $('#videoSettingsForm').addEventListener('submit', async event => { event.preventDefault(); try { await api('/api/admin/display-videos', { method: 'POST', body: JSON.stringify({ title: $('#videoTitle').value.trim(), youtubeUrl: $('#youtubeUrl').value.trim(), ...videoMetadata('youtubeVideo') }) }); event.target.reset(); toast('เพิ่มวิดีโอเรียบร้อย'); await Promise.all([loadVideoSettings(), loadAudit()]) } catch (error) { toast(error.message) } });
-  $('#localVideoForm').addEventListener('submit', async event => { event.preventDefault(); const file = $('#localVideoFile').files[0], title = $('#localVideoTitle').value.trim(), progress = $('#localVideoProgress'); if (!file || file.size > 200 * 1024 * 1024) return toast('กรุณาเลือกไฟล์ MP4 ขนาดไม่เกิน 200 MB'); const button = event.submitter, metadata = videoMetadata('localVideo'), query = new URLSearchParams({ title, departmentIds: metadata.departmentIds.join(','), startsAt: metadata.startsAt, endsAt: metadata.endsAt }); button.disabled = true; progress.textContent = 'กำลังอัปโหลด กรุณาอย่าปิดหน้านี้…'; try { await api('/api/admin/display-videos/upload?' + query, { method: 'POST', headers: { 'Content-Type': 'video/mp4' }, body: file }); event.target.reset(); progress.textContent = 'อัปโหลดเรียบร้อย'; toast('อัปโหลดวิดีโอเรียบร้อย'); await Promise.all([loadVideoSettings(), loadAudit()]) } catch (error) { progress.textContent = error.message; toast(error.message) } finally { button.disabled = false } });
-  const toLocalDateTime = value => value ? String(value).replace(' ', 'T').slice(0, 16) : '';
-  function openVideoEdit(row) { const index = videos.findIndex(item => Number(item.id) === Number(row.id)); $('#videoEditId').value = row.id; $('#videoEditName').value = row.title; $('#videoEditStartsAt').value = toLocalDateTime(row.starts_at); $('#videoEditEndsAt').value = toLocalDateTime(row.ends_at); const orderField = $('#videoEditOrder'); orderField.value = index + 1; orderField.max = Math.max(1, videos.length); $('#videoEditDepartments').innerHTML = departments.map(department => `<option value="${department.id}" ${row.department_ids?.includes(Number(department.id)) ? 'selected' : ''}>${esc(department.name)}</option>`).join(''); $('#videoEditDialog').showModal() }
-  $('#videoEditForm').addEventListener('submit', async event => { event.preventDefault(); const id = Number($('#videoEditId').value), payload = { title: $('#videoEditName').value.trim(), departmentIds: [...$('#videoEditDepartments').selectedOptions].map(option => Number(option.value)), startsAt: $('#videoEditStartsAt').value, endsAt: $('#videoEditEndsAt').value, sortOrder: Math.max(1, Number($('#videoEditOrder').value)) }; try { await api('/api/admin/display-videos/' + id, { method: 'PATCH', body: JSON.stringify(payload) }); $('#videoEditDialog').close(); toast('บันทึกรายละเอียดวิดีโอแล้ว'); await Promise.all([loadVideoSettings(), loadAudit()]) } catch (error) { toast(error.message) } });
-  $('#cancelVideoEdit').addEventListener('click', () => $('#videoEditDialog').close());
-  $('#videoRows').addEventListener('click', async event => { const preview = event.target.closest('[data-video-preview]'), toggle = event.target.closest('[data-video-toggle]'), del = event.target.closest('[data-video-delete]'), up = event.target.closest('[data-video-up]'), down = event.target.closest('[data-video-down]'), edit = event.target.closest('[data-video-edit]'); const id = Number(preview?.dataset.videoPreview || toggle?.dataset.videoToggle || del?.dataset.videoDelete || up?.dataset.videoUp || down?.dataset.videoDown || edit?.dataset.videoEdit), row = videos.find(v => Number(v.id) === id); if (!row) return; if (edit) return openVideoEdit(row); if (up || down) { const index = videos.indexOf(row), target = index + (up ? -1 : 1); if (target < 0 || target >= videos.length) return; [videos[index], videos[target]] = [videos[target], videos[index]]; try { await api('/api/admin/display-videos/reorder', { method: 'POST', body: JSON.stringify({ ids: videos.map(item => Number(item.id)) }) }); await loadVideoSettings() } catch (error) { toast(error.message); await loadVideoSettings() } return } if (preview) { if (row.source_type === 'local') { window.open(apiUrl + '/api/display-media/' + encodeURIComponent(row.media_filename), '_blank', 'noopener'); return } const videoId = youtubeId(row.youtube_url); if (!videoId) return toast('ลิงก์ YouTube ไม่ถูกต้อง'); $('#videoPreviewWrap').hidden = false; $('#videoPreview').src = `https://www.youtube-nocookie.com/embed/${videoId}?autoplay=1&mute=1&rel=0`; return } if (toggle) try { await api('/api/admin/display-videos/' + id, { method: 'PATCH', body: JSON.stringify({ isActive: !row.is_active }) }); toast(row.is_active ? 'ปิดวิดีโอแล้ว' : 'เปิดวิดีโอแล้ว'); await loadVideoSettings() } catch (error) { toast(error.message) } if (del && confirm(`ยืนยันการลบวิดีโอ “${row.title}”?`)) try { await api('/api/admin/display-videos/' + id, { method: 'DELETE' }); toast('ลบวิดีโอเรียบร้อย'); $('#videoPreviewWrap').hidden = true; $('#videoPreview').src = ''; await Promise.all([loadVideoSettings(), loadAudit()]) } catch (error) { toast(error.message) } });
-  // Booking configuration lives in settings.html, including per-department scope
-  // and explicit review. Do not expose the legacy global-only capacity form.
-  $('#bookingSettingsPanel').hidden = true;
-  $('#refreshAudit').addEventListener('click', loadAudit); $('#logout').addEventListener('click', async () => { try { await api('/api/admin/logout', { method: 'POST' }) } catch { } sessionStorage.removeItem('mq_admin_session'); location.href = './' }); init().then(() => { if (currentUser?.role === 'admin') setupVideoMetadataFields(); });
+  $('#logout').addEventListener('click', async () => { try { await api('/api/admin/logout', { method: 'POST' }) } catch { } sessionStorage.removeItem('mq_admin_session'); location.href = './' }); init();
 })();

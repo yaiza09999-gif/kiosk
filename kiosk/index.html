@@ -5,13 +5,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ลงทะเบียนผู้ป่วย | โรงพยาบาลจัตุรัส</title>
 <link rel="icon" type="image/png" href="assets/ctr-moph.png">
-<meta name="theme-color" content="#102c4c">
-<link rel="stylesheet" href="style.css?v=20261204-formal-navy">
+<meta name="theme-color" content="#0a4f3c">
+<link rel="stylesheet" href="style.css?v=20261209-ticket-deluxe">
 </head>
 <body>
 <header>
   <div class="logo"><img src="assets/ctr-moph.png" width="80" height="80" alt="ตรากระทรวงสาธารณสุข โรงพยาบาลจัตุรัส"></div>
-  <div class="name"><b>โรงพยาบาลจัตุรัส</b><small>Chatturat Hospital · จังหวัดชัยภูมิ</small></div>
+  <div class="name"><b>โรงพยาบาลจัตุรัส</b><small id="kioskHeaderLocation">Chatturat Hospital · ตู้บริการห้องบัตร</small></div>
   <div class="notice" role="status" aria-live="polite">
     <div class="notice-ring" aria-hidden="true">
       <svg viewBox="0 0 72 72">
@@ -22,7 +22,7 @@
     </div>
     <div class="notice-copy">
       <b id="noticeState">ตามเวลานัด</b>
-      <span id="noticetxt">แจ้งมาถึงตามวันและเวลานัด</span>
+      <span id="noticetxt">แจ้งมาถึงตามวันและเวลานัด · เหตุฉุกเฉินให้ขอความช่วยเหลือเจ้าหน้าที่ทันที</span>
     </div>
   </div>
 </header>
@@ -34,17 +34,144 @@
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1-1.6 2.8-.2-.1a1.7 1.7 0 0 0-1.8.2l-.2.1h-3.2l-.1-.2a1.7 1.7 0 0 0-1.6-1.1 1.7 1.7 0 0 0-1.2.5l-.2.1-2.8-1.6.1-.2A1.7 1.7 0 0 0 7 15.7l-.1-.2v-3.2l.2-.1a1.7 1.7 0 0 0 .8-1.5 1.7 1.7 0 0 0-.5-1.2l-.1-.2 1.6-2.8.2.1a1.7 1.7 0 0 0 1.8-.2l.2-.1h3.2l.1.2a1.7 1.7 0 0 0 1.6 1.1 1.7 1.7 0 0 0 1.2-.5l.2-.1 2.8 1.6-.1.2a1.7 1.7 0 0 0 .2 1.8l.1.2v3.2z"/></svg>
       ตั้งค่าหน้าจอ
     </button>
-    <div class="eyebrow">ยินดีต้อนรับ</div>
-    <div class="home-insert-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20M6 15h4M16 2v6m-3-3 3 3 3-3"/></svg></div>
-    <h1>กรุณาเสียบบัตรประชาชน</h1>
-    <p class="home-card-instruction">เสียบบัตรที่เครื่องอ่าน ระบบจะตรวจประวัติและการจองคิวให้ท่าน</p>
+    <div class="eyebrow" id="kioskModeBadge">ตู้บริการห้องบัตร · คัดแยกทุกแผนก</div>
+    <div class="home-visual-hero" aria-hidden="true">
+      <svg class="insert-card-svg v2" viewBox="0 0 460 300" role="presentation">
+        <defs>
+          <linearGradient id="v2Stage" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#0b2150"/>
+            <stop offset="60%" stop-color="#143d85"/>
+            <stop offset="100%" stop-color="#1d5bbf"/>
+          </linearGradient>
+          <radialGradient id="v2Spot" cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stop-color="#60a5fa" stop-opacity=".55"/>
+            <stop offset="100%" stop-color="#60a5fa" stop-opacity="0"/>
+          </radialGradient>
+          <pattern id="v2Grid" width="24" height="24" patternUnits="userSpaceOnUse">
+            <path d="M24 0H0V24" fill="none" stroke="#ffffff" stroke-opacity=".07" stroke-width="1"/>
+          </pattern>
+          <linearGradient id="v2Reader" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#ffffff"/>
+            <stop offset="100%" stop-color="#cfdcf0"/>
+          </linearGradient>
+          <linearGradient id="v2ReaderSide" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0%" stop-color="#b9cbe6"/>
+            <stop offset="100%" stop-color="#8fa9d1"/>
+          </linearGradient>
+          <linearGradient id="v2Card" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#ffffff"/>
+            <stop offset="100%" stop-color="#e4eefc"/>
+          </linearGradient>
+          <linearGradient id="v2Chip" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#fef08a"/>
+            <stop offset="50%" stop-color="#f59e0b"/>
+            <stop offset="100%" stop-color="#b45309"/>
+          </linearGradient>
+          <linearGradient id="v2Slot" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0%" stop-color="#38bdf8" stop-opacity="0"/>
+            <stop offset="50%" stop-color="#7dd3fc"/>
+            <stop offset="100%" stop-color="#38bdf8" stop-opacity="0"/>
+          </linearGradient>
+          <filter id="v2Shadow" x="-20%" y="-20%" width="140%" height="160%">
+            <feDropShadow dx="0" dy="12" stdDeviation="10" flood-color="#020817" flood-opacity=".45"/>
+          </filter>
+          <filter id="v2Blur" x="-50%" y="-50%" width="200%" height="200%">
+            <feGaussianBlur stdDeviation="6"/>
+          </filter>
+          <clipPath id="v2StageClip"><rect x="12" y="8" width="436" height="284" rx="28"/></clipPath>
+          <clipPath id="v2SlotClip"><rect x="12" y="8" width="436" height="164"/></clipPath>
+        </defs>
+
+        <g class="v2-nostroke">
+          <!-- เวทีพื้นน้ำเงินเข้ม + ตารางเส้นบาง -->
+          <rect x="12" y="8" width="436" height="284" rx="28" fill="url(#v2Stage)"/>
+          <g clip-path="url(#v2StageClip)">
+            <rect x="12" y="8" width="436" height="284" fill="url(#v2Grid)"/>
+            <ellipse cx="230" cy="158" rx="170" ry="120" fill="url(#v2Spot)" class="v2-spot"/>
+            <!-- เส้นโค้งตกแต่ง -->
+            <circle cx="440" cy="20" r="90" fill="none" stroke="#ffffff" stroke-opacity=".08" stroke-width="1.5"/>
+            <circle cx="440" cy="20" r="130" fill="none" stroke="#ffffff" stroke-opacity=".05" stroke-width="1.5"/>
+            <circle cx="20" cy="290" r="80" fill="none" stroke="#ffffff" stroke-opacity=".06" stroke-width="1.5"/>
+          </g>
+
+          <!-- เงาพื้นใต้เครื่อง -->
+          <ellipse cx="230" cy="276" rx="135" ry="12" fill="#020817" opacity=".38" filter="url(#v2Blur)"/>
+
+          <!-- ลูกศรชี้ลงด้านล่างทั้งสองข้าง -->
+          <g class="v2-chevrons" fill="none" stroke="#93c5fd" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M84 54 l14 12 l14-12" opacity=".35"/>
+            <path d="M84 74 l14 12 l14-12" opacity=".65"/>
+            <path d="M84 94 l14 12 l14-12"/>
+            <path d="M348 54 l14 12 l14-12" opacity=".35"/>
+            <path d="M348 74 l14 12 l14-12" opacity=".65"/>
+            <path d="M348 94 l14 12 l14-12"/>
+          </g>
+
+          <!-- ขอบช่องเสียบด้านบนของเครื่องอ่านบัตร -->
+          <path d="M114 166 L130 150 H330 L346 166 Z" fill="url(#v2ReaderSide)"/>
+          <rect x="138" y="156" width="184" height="10" rx="5" fill="#061229"/>
+          <rect x="138" y="156" width="184" height="10" rx="5" fill="url(#v2Slot)" class="v2-slot-glow"/>
+
+          <!-- บัตรประชาชน (เลื่อนลงด้านล่างเข้าช่องอ่านบัตร) -->
+          <g clip-path="url(#v2SlotClip)">
+            <g class="v2-card" filter="url(#v2Shadow)">
+              <rect x="142" y="22" width="176" height="114" rx="14" fill="url(#v2Card)" stroke="#bcd3f3" stroke-width="1.5"/>
+              <rect x="142" y="22" width="176" height="20" rx="14" fill="#1d5bbf" opacity=".1"/>
+              <rect x="156" y="28" width="20" height="12" rx="2" fill="#dc2626"/>
+              <rect x="156" y="30.5" width="20" height="7" fill="#ffffff"/>
+              <rect x="156" y="32.3" width="20" height="3.4" fill="#1d4ed8"/>
+              <rect x="184" y="30" width="74" height="4.6" rx="2.3" fill="#1d5bbf" opacity=".8"/>
+              <rect x="184" y="37" width="46" height="3.2" rx="1.6" fill="#64748b" opacity=".5"/>
+              <!-- ชิป -->
+              <rect x="158" y="60" width="34" height="28" rx="6" fill="url(#v2Chip)" stroke="#b45309" stroke-width="1.2"/>
+              <path d="M158 74h34M175 60v28M165 67h20v14h-20z" fill="none" stroke="#92400e" stroke-width="1" opacity=".75"/>
+              <!-- ข้อมูล -->
+              <rect x="204" y="59" width="52" height="5.5" rx="2.75" fill="#1e3a6e" opacity=".78"/>
+              <rect x="204" y="70" width="44" height="4.2" rx="2.1" fill="#64748b" opacity=".5"/>
+              <rect x="204" y="80" width="36" height="4.2" rx="2.1" fill="#64748b" opacity=".4"/>
+              <rect x="158" y="106" width="98" height="5" rx="2.5" fill="#94a3b8" opacity=".45"/>
+              <rect x="158" y="116" width="70" height="4" rx="2" fill="#94a3b8" opacity=".35"/>
+              <!-- รูป -->
+              <rect x="268" y="54" width="40" height="52" rx="8" fill="#dbeafe" stroke="#93c5fd" stroke-width="1.2"/>
+              <circle cx="288" cy="72" r="8.5" fill="#3b82f6" opacity=".7"/>
+              <path d="M273 101c2.5-11 27.5-11 30 0z" fill="#3b82f6" opacity=".7"/>
+            </g>
+          </g>
+
+          <!-- ตัวเครื่องอ่านบัตรสีขาวด้านล่าง (วาดทับขอบบัตรให้ดูเสียบลงเข้าเครื่องจริง) -->
+          <rect x="114" y="164" width="232" height="108" rx="20" fill="url(#v2Reader)"/>
+          <rect x="114" y="164" width="232" height="108" rx="20" fill="none" stroke="#ffffff" stroke-opacity=".8" stroke-width="1.5"/>
+          <rect x="138" y="163" width="184" height="5" rx="2.5" fill="#061229"/>
+          <!-- หน้าจอเล็กบนเครื่อง -->
+          <rect x="134" y="178" width="192" height="56" rx="12" fill="#0b2150"/>
+          <rect x="134" y="178" width="192" height="56" rx="12" fill="none" stroke="#1d5bbf" stroke-opacity=".5" stroke-width="1.5"/>
+          <!-- ไอคอนบัตร + เส้นโหลด -->
+          <rect x="148" y="191" width="32" height="22" rx="4" fill="none" stroke="#7dd3fc" stroke-width="2.2"/>
+          <rect x="153" y="196" width="9" height="7" rx="1.5" fill="#fbbf24"/>
+          <rect x="190" y="193" width="74" height="5" rx="2.5" fill="#7dd3fc" opacity=".85"/>
+          <rect x="190" y="203" width="48" height="4" rx="2" fill="#7dd3fc" opacity=".45"/>
+          <rect x="148" y="220" width="164" height="6" rx="3" fill="#1e3a6e"/>
+          <rect x="148" y="220" width="164" height="6" rx="3" fill="#38bdf8" class="v2-progress"/>
+          <!-- ไฟสถานะ -->
+          <circle cx="146" cy="252" r="6.5" fill="#22c55e" class="v2-led"/>
+          <circle cx="146" cy="252" r="6.5" fill="none" stroke="#22c55e" stroke-width="2" class="v2-led-ring"/>
+          <rect x="162" y="247" width="76" height="5" rx="2.5" fill="#94a3b8" opacity=".6"/>
+          <rect x="162" y="256" width="48" height="4" rx="2" fill="#94a3b8" opacity=".4"/>
+        </g>
+      </svg>
+    </div>
+
+    <h1 class="home-title">เสียบบัตรประชาชน</h1>
+    <ol class="home-steps" aria-label="ขั้นตอนการเสียบบัตร">
+      <li><b>1</b><span>หงายด้านชิปขึ้น</span></li>
+      <li><b>2</b><span>ดันบัตรเข้าจนสุด</span></li>
+      <li><b>3</b><span>รอข้อมูลขึ้นอัตโนมัติ</span></li>
+    </ol>
     <div class="card-box home-reader" data-card hidden>
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20M6 15h4"/></svg>
-      <div class="card-status" data-card-status role="status" aria-live="polite">กรุณาเสียบบัตรประชาชนที่เครื่องอ่านบัตร</div>
+      <div class="card-status" data-card-status role="status" aria-live="polite">เสียบบัตรที่เครื่องอ่าน</div>
     </div>
-    <p class="home-route-hint">มีประวัติและมีนัด → ตรวจสอบข้อมูลแล้วกดยืนยัน<br>ยังไม่เคยมีประวัติ → ลงทะเบียนใหม่</p>
-    <button type="button" class="btn ghost" id="homeManualLookup" data-go="old">ไม่มีบัตรหรือเครื่องอ่านไม่พร้อม · กรอกเลขบัตรแทน</button>
-    <p class="hint">ข้อมูลทะเบียน MediQueue สำหรับระบบคิว ไม่ใช่การออก HN โรงพยาบาล</p>
+    <button type="button" class="btn ghost home-manual-btn" id="homeManualLookup" data-go="old">ไม่มีบัตร · กดกรอกเบอร์โทร</button>
   </section>
 
   <!-- 2) ผู้ป่วยใหม่ -->
@@ -54,6 +181,7 @@
       <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20M6 15h4"/></svg>
       <div class="card-status" data-card-status role="status" aria-live="polite">เสียบบัตรประชาชนที่เครื่องอ่านบัตร ข้อมูลจะขึ้นให้เอง</div>
       <button type="button" class="btn text-btn" id="manualEntryToggle" aria-pressed="false">กรอกข้อมูลด้วยตนเอง</button>
+      <div class="card-summary" data-card-summary hidden></div>
       <figure class="card-photo" data-card-photo hidden>
         <img data-card-photo-img alt="รูปถ่ายจากชิปบัตรประชาชน">
         <figcaption>รูปถ่ายผู้ถือบัตรประชาชน</figcaption>
@@ -89,29 +217,43 @@
     <div class="card-box" data-card hidden>
       <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20M6 15h4"/></svg>
       <div class="card-status" data-card-status role="status" aria-live="polite">เสียบบัตรประชาชนที่เครื่องอ่านบัตร ไม่ต้องพิมพ์เบอร์</div>
+      <div class="card-summary" data-card-summary hidden>
+        <div data-card-summary-rows></div>
+        <div class="card-phone-inline" id="cardPhoneBox" hidden>
+          <label for="foundPhone">
+            <svg class="card-row-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.12.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.58 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+            เบอร์โทรศัพท์
+          </label>
+          <input id="foundPhone" type="text" inputmode="numeric" maxlength="12" placeholder="เช่น 081-234-5678">
+          <button type="button" class="btn card-phone-save" id="savePhoneBtn">บันทึก</button>
+          <span id="phoneSaveStatus" class="card-phone-status" role="status" aria-live="polite" hidden></span>
+        </div>
+      </div>
       <figure class="card-photo" data-card-photo hidden>
         <img data-card-photo-img alt="รูปถ่ายจากชิปบัตรประชาชน">
         <figcaption>รูปถ่ายผู้ถือบัตรประชาชน</figcaption>
       </figure>
     </div>
     <form id="g" class="narrow panel" novalidate>
-      <label>เลขบัตรประชาชนที่ใช้จองคิว<input id="ph" type="text" inputmode="numeric" maxlength="13" pattern="[0-9]{13}" placeholder="เลขบัตรประชาชน 13 หลัก" required></label>
-      <p class="hint">ใช้บัตรประชาชนหรือเลขบัตร ไม่ค้นหาด้วยเบอร์โทรที่อาจใช้ร่วมกันในครอบครัว</p>
+      <label>เบอร์โทรศัพท์ผู้ป่วย<input id="ph" type="text" inputmode="numeric" maxlength="13" placeholder="เช่น 081-234-5678" required></label>
       <div class="actions">
         <button type="button" class="btn ghost" data-go="home">← ย้อนกลับ</button>
-        <button type="submit" class="btn">ค้นหา</button>
+        <button type="submit" class="btn" id="lookupSubmitBtn">ค้นหา</button>
       </div>
     </form>
     <div id="found" class="panel narrow" hidden>
-      <p class="muted">พบข้อมูลของ</p>
-      <h3 id="fname" class="big-name"></h3>
-      <h4 class="booking-summary-heading">ข้อมูลการจอง</h4>
+      <h3 id="fname" class="big-name" hidden></h3>
+      <h4 class="booking-summary-heading">
+        <span class="booking-heading-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="3"/><path d="M16 2v4M8 2v4M3 10h18M8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01"/></svg>
+        </span>
+        การนัดหมาย
+      </h4>
       <p id="foundBookingNotice" class="hint" role="status"></p>
       <div id="foundBookings" class="booking-summary-list" role="list" aria-label="นัดหมายตั้งแต่วันนี้"></div>
-      <p class="hint">ตรวจสอบชื่อและนัดหมายก่อนกดยืนยัน การค้นหายังไม่ใช่การเช็กอิน</p>
       <div class="actions">
-        <button class="btn ghost" id="no">ไม่ใช่ท่าน</button>
-        <button class="btn" id="yes">ใช่ ยืนยันตัวตน</button>
+        <button type="button" class="btn ghost" id="no">ไม่ใช่ท่าน</button>
+        <button type="button" class="btn" id="yes">ยืนยันและไปต่อ</button>
       </div>
     </div>
   </section>
@@ -128,33 +270,40 @@
     </div>
   </section>
 
-  <!-- 5) คัดกรองอาการทีละข้อเพื่อแนะนำจุดบริการเบื้องต้น -->
+  <!-- 5) ถามคำถามทีละขั้นจนรู้ว่าต้องไปแผนกไหน -->
   <section id="visitReason" class="screen" aria-labelledby="visitReasonHeading">
-    <h2 id="visitReasonHeading">วันนี้มารับบริการเรื่องอะไร</h2>
-    <div class="panel narrow">
+    <h2 id="visitReasonHeading">คัดแยกแผนกที่ต้องรับบริการ</h2>
+    <div class="panel narrow visit-quiz-panel">
       <p id="visitReasonNotice"></p>
-      <p>ไม่พบนัดหมายของวันนี้ กรุณาบอกเหตุผลที่มาโรงพยาบาลหรืออาการ เพื่อให้เจ้าหน้าที่ช่วยจัดบริการที่เหมาะสม</p>
-      <form id="visitReasonForm">
-        <fieldset class="visit-symptoms" id="visitSymptomChoices">
-          <legend>มาด้วยเรื่องอะไร / มีอาการอะไร <small>เลือกได้หลายข้อ</small></legend>
-          <div class="visit-symptom-grid">
-            <button type="button" data-visit-symptom="มีไข้" aria-pressed="false">มีไข้</button>
-            <button type="button" data-visit-symptom="ไอ / มีน้ำมูก" aria-pressed="false">ไอ / มีน้ำมูก</button>
-            <button type="button" data-visit-symptom="เจ็บคอ" aria-pressed="false">เจ็บคอ</button>
-            <button type="button" data-visit-symptom="ปวดศีรษะ" aria-pressed="false">ปวดศีรษะ</button>
-            <button type="button" data-visit-symptom="เวียนศีรษะ" aria-pressed="false">เวียนศีรษะ</button>
-            <button type="button" data-visit-symptom="ปวดท้อง / ท้องเสีย" aria-pressed="false">ปวดท้อง / ท้องเสีย</button>
-            <button type="button" data-visit-symptom="ปวดกล้ามเนื้อ / ข้อ" aria-pressed="false">ปวดกล้ามเนื้อ / ข้อ</button>
-            <button type="button" data-visit-symptom="ผื่น / คัน" aria-pressed="false">ผื่น / คัน</button>
-            <button type="button" data-visit-symptom="ติดตามอาการเดิม" aria-pressed="false">ติดตามอาการเดิม</button>
-            <button type="button" data-visit-symptom="ปรึกษาเรื่องสุขภาพ / ยา" aria-pressed="false">ปรึกษาเรื่องสุขภาพ / ยา</button>
-            <button type="button" data-visit-symptom="other" aria-pressed="false">อื่น ๆ</button>
-          </div>
-        </fieldset>
-        <label for="visitReasonText">รายละเอียดเพิ่มเติม <small>(ไม่บังคับ ยกเว้นเลือก “อื่น ๆ”)</small></label>
-        <textarea id="visitReasonText" name="reason" rows="2" maxlength="500" placeholder="ระบุเพิ่มเติม เช่น เป็นมานานเท่าไร หรือเรื่องอื่นที่ต้องการแจ้ง"></textarea>
-        <p class="hint">ไม่เกิน 500 ตัวอักษร ข้อมูลนี้ไม่ใช่การวินิจฉัยโรค และยังไม่ออกเลขคิว หากต้องการความช่วยเหลือเร่งด่วนให้แจ้งเจ้าหน้าที่ทันที</p>
-        <div class="actions"><button type="button" class="btn ghost" data-go="home">กลับหน้าแรก</button><button type="submit" class="btn">บันทึกและส่งให้เจ้าหน้าที่</button></div>
+      <p class="visit-quiz-lead">ไม่พบนัดหมายของวันนี้ กรุณาตอบคำถามทีละข้อเพื่อให้ระบบช่วยหาแผนกที่เหมาะสม</p>
+      <div id="visitQuizHistory" class="visit-quiz-history" aria-label="คำตอบที่เลือกแล้ว" hidden></div>
+
+      <div id="visitQuizStep" class="visit-quiz-step">
+        <div class="visit-quiz-step-head">
+          <span id="visitQuizProgress" class="visit-quiz-badge" aria-live="polite">คำถามที่ 1</span>
+        </div>
+        <h3 id="visitQuizQuestion" class="visit-quiz-question"></h3>
+        <div id="visitQuizChoices" class="visit-quiz-choices" role="group" aria-labelledby="visitQuizQuestion"></div>
+        <div class="actions visit-quiz-nav">
+          <button type="button" class="btn ghost" id="visitQuizBack">← ย้อนกลับ</button>
+          <button type="button" class="btn ghost" data-go="home">กลับหน้าแรก</button>
+        </div>
+      </div>
+
+      <form id="visitReasonForm" hidden novalidate>
+        <div id="visitDepartmentCard" class="visit-dept-card" role="status" aria-live="polite">
+          <span class="visit-dept-label" id="visitDeptLabel">แผนกที่แนะนำ</span>
+          <strong class="visit-dept-name" id="visitDeptName"></strong>
+          <p class="visit-dept-note" id="visitDeptNote"></p>
+          <div class="visit-dept-summary" id="visitDeptSummary"></div>
+        </div>
+        <label for="visitReasonText">รายละเอียดเพิ่มเติม <small>(ไม่บังคับ)</small></label>
+        <textarea id="visitReasonText" name="reason" rows="2" maxlength="200" placeholder="ระบุเพิ่มเติม เช่น เริ่มมีอาการกี่วัน หรือข้อมูลที่อยากแจ้งเจ้าหน้าที่"></textarea>
+        <p class="hint">การแนะนำแผนกนี้เป็นข้อมูลเบื้องต้นไม่ใช่การวินิจฉัยโรค กดยืนยันเพื่อออกหมายเลขคิวรอตรวจทันที หากอาการเร่งด่วนให้แจ้งเจ้าหน้าที่ทันที</p>
+        <div class="actions">
+          <button type="button" class="btn ghost" id="visitQuizRestart">← ย้อนกลับไปข้อก่อนหน้า</button>
+          <button type="submit" class="btn">ยืนยันและรับหมายเลขคิว</button>
+        </div>
       </form>
     </div>
   </section>
@@ -190,15 +339,6 @@
     </div>
   </section>
 </main>
-<div class="modal-backdrop" id="late" role="alertdialog" aria-modal="true" hidden>
-  <div class="modal">
-    <div class="tick warn"><svg viewBox="0 0 24 24" style="stroke-width:3"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></div>
-    <h2>เลยเวลานัดแล้ว</h2>
-    <p id="latemsg"></p>
-    <p>กรุณาติดต่อเจ้าหน้าที่ที่เคาน์เตอร์ เพื่อจองคิวใหม่</p>
-    <button class="btn" id="lateok">รับทราบ</button>
-  </div>
-</div>
 <div class="modal-backdrop" id="idle" role="alertdialog" aria-modal="true" hidden>
   <div class="modal">
     <h2>ท่านยังอยู่หรือไม่?</h2>
@@ -229,24 +369,77 @@
 
 <div class="modal-backdrop" id="settingsModal" role="dialog" aria-modal="true" aria-labelledby="settingsTitle" hidden>
   <div class="modal settings-modal">
-    <h2 id="settingsTitle">ตั้งค่าหน้าจอ</h2>
-    <p class="modal-message">เลือกการจัดวางให้เหมาะกับจอของตู้เครื่องนี้</p>
-    <fieldset class="layout-options">
-      <legend>แนวหน้าจอ</legend>
-      <label><input type="radio" name="layoutChoice" value="auto"> อัตโนมัติตามขนาดจอ</label>
-      <label><input type="radio" name="layoutChoice" value="portrait"> แนวตั้ง</label>
-      <label><input type="radio" name="layoutChoice" value="landscape"> แนวนอน</label>
-    </fieldset>
-    <p class="settings-note">ค่าจะถูกจำไว้ในเครื่องนี้จนกว่าจะเปลี่ยนอีกครั้ง</p>
-    <div class="actions modal-actions">
-      <button type="button" class="btn ghost" id="settingsCancel">ยกเลิก</button>
-      <button type="button" class="btn" id="settingsSave">บันทึกการตั้งค่า</button>
+    <h2 id="settingsTitle">ตั้งค่าตู้ Kiosk</h2>
+
+    <!-- ชั้นล็อกรหัสผ่านเจ้าหน้าที่ -->
+    <div id="settingsPinGate" class="settings-pin-gate">
+      <p class="modal-message">สำหรับเจ้าหน้าที่เท่านั้น กรุณากรอกรหัสผ่านเพื่อตั้งค่าตู้</p>
+      <form id="settingsPinForm" novalidate>
+        <input id="settingsPinInput" type="password" inputmode="numeric" maxlength="8" autocomplete="off" placeholder="กรอกรหัสผ่าน" aria-label="รหัสผ่านเจ้าหน้าที่">
+        <p id="settingsPinError" class="settings-pin-error" role="alert" aria-live="polite"></p>
+        <div class="pin-keypad" id="settingsPinKeypad" aria-label="แป้นตัวเลข">
+          <button type="button" data-pin-digit="1">1</button>
+          <button type="button" data-pin-digit="2">2</button>
+          <button type="button" data-pin-digit="3">3</button>
+          <button type="button" data-pin-digit="4">4</button>
+          <button type="button" data-pin-digit="5">5</button>
+          <button type="button" data-pin-digit="6">6</button>
+          <button type="button" data-pin-digit="7">7</button>
+          <button type="button" data-pin-digit="8">8</button>
+          <button type="button" data-pin-digit="9">9</button>
+          <button type="button" class="pin-action" data-pin-action="clear">ล้าง</button>
+          <button type="button" data-pin-digit="0">0</button>
+          <button type="button" class="pin-action" data-pin-action="back">⌫</button>
+        </div>
+        <div class="actions modal-actions">
+          <button type="button" class="btn ghost" id="settingsPinCancel">ปิด</button>
+          <button type="submit" class="btn" id="settingsPinUnlock">ปลดล็อก</button>
+        </div>
+      </form>
+    </div>
+
+    <!-- เนื้อหาการตั้งค่าตู้ (แสดงหลังใส่รหัสถูกต้องเท่านั้น) -->
+    <div id="settingsControls" hidden>
+      <p class="modal-message">เลือกประเภทตู้และแนวหน้าจอให้เหมาะกับจุดติดตั้งของตู้เครื่องนี้</p>
+      <fieldset class="layout-options">
+        <legend>ประเภทตู้ Kiosk</legend>
+        <label><input type="radio" name="kioskModeChoice" value="registration"> ตู้ตรงห้องบัตร (ถามคัดแยกทุกแผนก)</label>
+        <label><input type="radio" name="kioskModeChoice" value="department"> ตู้หน้าแผนก (รับคิวเข้าแผนกนี้ทันที ไม่ต้องตอบคำถาม)</label>
+        <div id="settingsDepartmentWrap" class="settings-dept-wrap" hidden>
+          <label for="settingsDepartment">แผนกที่ตั้งตู้นี้</label>
+          <select id="settingsDepartment"></select>
+        </div>
+      </fieldset>
+      <fieldset class="layout-options">
+        <legend>แนวหน้าจอ</legend>
+        <label><input type="radio" name="layoutChoice" value="auto"> อัตโนมัติตามขนาดจอ</label>
+        <label><input type="radio" name="layoutChoice" value="portrait"> แนวตั้ง</label>
+        <label><input type="radio" name="layoutChoice" value="landscape"> แนวนอน</label>
+      </fieldset>
+      <fieldset class="layout-options">
+        <legend>ธีมหน้าจอ</legend>
+        <label><input type="radio" name="themeChoice" value="light"> ☀️ โหมดสว่าง</label>
+        <label><input type="radio" name="themeChoice" value="dark"> 🌙 โหมดมืด (สีดำ)</label>
+      </fieldset>
+      <details class="settings-pin-change" id="settingsPinChangeDetails">
+        <summary>เปลี่ยนรหัสผ่านตั้งค่าตู้</summary>
+        <div class="settings-pin-change-body">
+          <label>รหัสผ่านใหม่ (ตัวเลข 4–8 หลัก)<input id="settingsNewPin" type="password" inputmode="numeric" maxlength="8" autocomplete="off" placeholder="เว้นว่างหากไม่เปลี่ยน"></label>
+          <label>ยืนยันรหัสผ่านใหม่<input id="settingsConfirmPin" type="password" inputmode="numeric" maxlength="8" autocomplete="off" placeholder="กรอกรหัสใหม่อีกครั้ง"></label>
+          <p id="settingsNewPinError" class="settings-pin-error" role="alert"></p>
+        </div>
+      </details>
+      <p class="settings-note">ค่าจะถูกจำไว้ในเครื่องนี้ และหน้าตั้งค่าจะล็อกใหม่ทุกครั้งที่ปิด</p>
+      <div class="actions modal-actions">
+        <button type="button" class="btn ghost" id="settingsCancel">ยกเลิก</button>
+        <button type="button" class="btn" id="settingsSave">บันทึกการตั้งค่า</button>
+      </div>
     </div>
   </div>
 </div>
 
-<script src="api-config.js?v=20261130-live-only"></script>
-<script src="api-client.js?v=20261201-visit-reason"></script>
-<script src="app.js?v=20261204-review-fixes"></script>
+<script src="api-config.js?v=20261204-kiosk-modes"></script>
+<script src="api-client.js?v=20261209-phone-edit"></script>
+<script src="app.js?v=20261209-ticket-deluxe"></script>
 </body>
 </html>

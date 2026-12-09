@@ -1,6 +1,5 @@
 /* ===== ตั้งค่า ===== */
 const DEFAULT = { province: 'ชัยภูมิ', amphoe: 'จัตุรัส' };
-const GRACE_MINUTES = 60;   // ต้องมายืนยันตัวตนภายในกี่นาทีหลังจองคิว
 
 // ตั้งค่าแนวจอในหน้าเว็บได้ และจำค่าไว้ในเครื่องนี้โดยไม่ต้องมี backend
 const LAYOUT_STORAGE_KEY = 'hospitalRegistration.layout';
@@ -21,6 +20,53 @@ const layoutParam = new URLSearchParams(location.search).get('layout');
 let currentLayout = validLayouts.has(layoutParam) ? layoutParam : readSavedLayout();
 applyLayout(currentLayout);
 
+// โหมดหน้าจอ Kiosk: 'light' (โหมดสว่าง) หรือ 'dark' (โหมดมืด)
+const THEME_STORAGE_KEY = 'mq_theme';
+const validThemes = new Set(['light', 'dark']);
+function applyTheme(theme) {
+  if (theme === 'dark') document.documentElement.dataset.theme = 'dark';
+  else delete document.documentElement.dataset.theme;
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute('content', theme === 'dark' ? '#090e17' : '#16408a');
+}
+function readSavedTheme() {
+  try {
+    const saved = localStorage.getItem(THEME_STORAGE_KEY);
+    return validThemes.has(saved) ? saved : 'light';
+  } catch {
+    return 'light';
+  }
+}
+const themeParam = new URLSearchParams(location.search).get('theme');
+let currentTheme = validThemes.has(themeParam) ? themeParam : readSavedTheme();
+applyTheme(currentTheme);
+window.addEventListener('storage', event => {
+  if (event.key === THEME_STORAGE_KEY && validThemes.has(event.newValue)) {
+    currentTheme = event.newValue;
+    applyTheme(currentTheme);
+  }
+});
+
+// โหมดตู้ Kiosk: 'registration' (ตู้ตรงห้องบัตร คัดแยกทุกแผนก) หรือ 'department' (ตู้หน้าแผนก ถามเฉพาะอาการของแผนกนั้น)
+const KIOSK_MODE_STORAGE_KEY = 'hospitalRegistration.kioskMode';
+const KIOSK_DEPT_STORAGE_KEY = 'hospitalRegistration.departmentCode';
+const validKioskModes = new Set(['registration', 'department']);
+const validDeptCode = value => typeof value === 'string' && /^[A-Z0-9_-]{2,10}$/i.test(value.trim()) ? value.trim().toUpperCase() : '';
+function readKioskSetting(key) {
+  try { return localStorage.getItem(key) || ''; } catch { return ''; }
+}
+const pageParams = new URLSearchParams(location.search);
+const serverKioskCfg = window.HOSPITAL_API_CONFIG || {};
+const urlKioskMode = pageParams.get('kioskMode');
+const urlKioskDept = validDeptCode(pageParams.get('department') || '');
+const savedKioskMode = readKioskSetting(KIOSK_MODE_STORAGE_KEY);
+const savedKioskDept = validDeptCode(readKioskSetting(KIOSK_DEPT_STORAGE_KEY));
+let currentDepartmentCode = urlKioskDept || savedKioskDept || validDeptCode(serverKioskCfg.departmentCode || '');
+let currentKioskMode = validKioskModes.has(urlKioskMode) ? urlKioskMode
+  : validKioskModes.has(savedKioskMode) ? savedKioskMode
+  : validKioskModes.has(serverKioskCfg.kioskMode) ? serverKioskCfg.kioskMode : 'registration';
+if (currentKioskMode === 'department' && !currentDepartmentCode) currentKioskMode = 'registration';
+
 // แหล่งข้อมูลที่อยู่ทั้งประเทศ (ลองตามลำดับ)
 // แนะนำ: ดาวน์โหลด raw_database.json มาไว้ที่ data/thai-address.json เพื่อใช้งานแบบออฟไลน์ในโรงพยาบาล
 const SOURCES = [
@@ -32,14 +78,6 @@ let DB = [
   ['บ้านกอก',36130],['หนองบัวบาน',36130],['บ้านขาม',36130],['กุดน้ำใส',36130],['หนองโดน',36130],
   ['ละหาน',36130],['หนองบัวใหญ่',36130],['หนองบัวโคก',36220],['ส้มป่อย',36130]
 ].map(([d, z]) => ({ d, a: 'จัตุรัส', p: 'ชัยภูมิ', z: String(z) }));
-
-/* ===== เรียกผ่าน API adapter; demo data เปิดได้เฉพาะ ?backend=mock ===== */
-async function submitNewPatient(data) {
-  return HospitalApi.registerPatient(data);
-}
-async function lookupPatient(key) {   // key = เบอร์โทร หรือเลขบัตรประชาชน 13 หลัก
-  return HospitalApi.lookupPatient(key);
-}
 
 /* ===== เครื่องอ่านบัตรประชาชนผ่านตัวกลางบนเครื่องเดียวกัน ===== */
 const CARD_READER_MODE = 'local'; // local = ตัวกลางจริง, mock = ข้อมูลทดลอง, off = ซ่อนส่วนอ่านบัตร
@@ -56,30 +94,6 @@ async function readIdCard() {
   const body = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(body.error || 'read_failed');
   return body;
-}
-
-// ตัวอย่างการจองอยู่ใน api-client.js และทำงานเฉพาะเมื่อระบุ ?backend=mock
-
-/* ===== ตรวจเวลานัด: มาเกิน 1 ชั่วโมงจากเวลาที่จองคิว → ขึ้นหน้าต่างแจ้งเตือน ===== */
-async function isExpired(phone) {
-  if (HospitalApi.mode !== 'mock') return false;
-  const b = await getBooking(phone);
-  if (!b) return false;                                   // ไม่พบการจอง: ปล่อยผ่าน (ปรับตามนโยบายได้)
-  const mins = (Date.now() - new Date(b.bookedAt)) / 60000;
-  if (Number.isNaN(mins)) throw new Error('bookedAt ไม่ใช่เวลาที่ถูกต้อง');
-  if (mins <= GRACE_MINUTES) { showRemaining(b.bookedAt); return false; }
-  const t = new Date(b.bookedAt).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' });
-  $('#latemsg').textContent = `คิว ${b.queueNo} ที่ท่านจองไว้เมื่อเวลา ${t} น. เลยกำหนดยืนยันตัวตน ${GRACE_MINUTES} นาทีแล้ว`;
-  $('#late').hidden = false;
-  return true;
-}
-
-/* mock duplicate-check implementation moved to api-client.js */
-async function getBooking(key) {
-  return HospitalApi.getBooking(key);
-}
-async function findExisting(d) {
-  return HospitalApi.findExisting(d);
 }
 
 const $ = s => document.querySelector(s);
@@ -179,6 +193,12 @@ async function proceedPatient(returnScreen, alive = () => true, newlyRegistered 
   if (rows.length) {
     const readOnly = row => row.alreadyCheckedIn || ['in_exam', 'completed'].includes(row.status);
     const list = $('#appointmentList'); list.replaceChildren();
+    if (currentKioskMode === 'department' && currentDepartmentCode && !rows.some(row => row.departmentCode === currentDepartmentCode)) {
+      const banner = document.createElement('p');
+      banner.className = 'other-dept-banner';
+      banner.textContent = `หมายเหตุ: นัดหมายของท่านอยู่ที่แผนกอื่น ไม่ใช่แผนก${departmentNameOf(currentDepartmentCode)} (สามารถยืนยันแจ้งมาถึงได้ที่นี่ หรือติดต่อแผนกตามนัด)`;
+      list.append(banner);
+    }
     for (const row of rows) {
       const card = document.createElement('article');
       card.className = 'appointment-card';
@@ -212,7 +232,7 @@ async function proceedPatient(returnScreen, alive = () => true, newlyRegistered 
           $('#dtitle').textContent = result.alreadyCheckedIn ? 'แจ้งมาถึงไว้แล้ว' : 'แจ้งมาถึงเรียบร้อยแล้ว';
           $('#dbody').textContent = `${row.department} · คิว ${result.queueNumber} · กรุณารอเจ้าหน้าที่เรียก`;
           show('done');
-        } catch (error) { if (current === session) { button.disabled = false; button.textContent = 'ยืนยันแจ้งมาถึง'; showMsg('เช็กอินไม่สำเร็จ', error.message || 'กรุณาติดต่อเจ้าหน้าที่'); } }
+        } catch (error) { if (current === session) { button.disabled = false; button.textContent = 'ยืนยันแจ้งมาถึง'; showMsg(error.code === 'KIOSK_DISABLED' ? 'ตู้ปิดให้บริการชั่วคราว' : 'เช็กอินไม่สำเร็จ', error.message || 'กรุณาติดต่อเจ้าหน้าที่'); } }
       });
       card.append(button); list.append(card);
     }
@@ -228,36 +248,457 @@ async function proceedPatient(returnScreen, alive = () => true, newlyRegistered 
     };
     show('appointments'); return;
   }
-  $('#visitReasonForm').reset();
-  $('#visitReasonNotice').textContent = newlyRegistered ? 'บันทึกประวัติลงทะเบียนเรียบร้อยแล้ว' : 'ตรวจสอบประวัติเรียบร้อยแล้ว';
+  startVisitQuiz(newlyRegistered);
   show('visitReason');
 }
-$('#visitSymptomChoices').addEventListener('click', event => {
-  const button = event.target.closest('[data-visit-symptom]');
-  if (!button) return;
-  button.setAttribute('aria-pressed', String(button.getAttribute('aria-pressed') !== 'true'));
+
+/* ===== ถามคำถามทีละขั้นจนรู้ว่าต้องไปแผนกไหน ===== */
+const visitQuizDestinations = {
+  ER: { code: 'ER', name: 'อุบัติเหตุ-ฉุกเฉิน', urgent: true, note: 'พบอาการที่อาจเร่งด่วน กรุณาแจ้งเจ้าหน้าที่หรือไปยังห้องฉุกเฉินทันทีโดยไม่ต้องรอคิว' },
+  DEN: { code: 'DEN', name: 'ทันตกรรม', urgent: false, note: 'สำหรับตรวจรักษาฟัน เหงือก ช่องปาก อุดฟัน ถอนฟัน และขูดหินปูน' },
+  ANC: { code: 'ANC', name: 'ฝากครรภ์', urgent: false, note: 'สำหรับหญิงตั้งครรภ์ที่มาฝากครรภ์หรือตรวจติดตามครรภ์ตามปกติ' },
+  OBG: { code: 'OBG', name: 'สูติ-นรีเวช', urgent: false, note: 'สำหรับปัญหาสุขภาพสตรี ประจำเดือน ตกขาว หรือตรวจภายใน' },
+  PED: { code: 'PED', name: 'กุมารเวชกรรม', urgent: false, note: 'สำหรับตรวจรักษาโรคทั่วไปและดูแลสุขภาพเด็กอายุต่ำกว่า 15 ปี' },
+  ENT: { code: 'ENT', name: 'หู คอ จมูก', urgent: false, note: 'สำหรับอาการเกี่ยวกับหู การได้ยิน ไซนัส จมูก ลำคอ หรือสิ่งแปลกปลอม' },
+  ORT: { code: 'ORT', name: 'ศัลยกรรมกระดูก', urgent: false, note: 'สำหรับบาดเจ็บกระดูกและข้อ หกล้ม ข้อแพลง หรือปวดข้อบวมรุนแรง' },
+  PHY: { code: 'PHY', name: 'กายภาพบำบัด', urgent: false, note: 'สำหรับฟื้นฟูการเคลื่อนไหว ปวดกล้ามเนื้อ/ข้อเรื้อรัง อัมพฤกษ์ หรือหลังผ่าตัด' },
+  THAI: { code: 'THAI', name: 'แพทย์แผนไทย', urgent: false, note: 'สำหรับนวดเพื่อการรักษา ประคบสมุนไพร ยาสมุนไพร หรือดูแลหลังคลอดแผนไทย' },
+  MED: { code: 'MED', name: 'อายุรกรรม', urgent: false, note: 'สำหรับตรวจรักษาโรคทั่วไปในผู้ใหญ่ อาการไข้ ไอ ปวดท้อง ผื่น หรือโรคประจำตัว' }
+};
+
+const defaultVisitQuizTree = {
+  symptoms: {
+    question: 'วันนี้ท่านมีอาการอะไรมา?',
+    choices: [
+      { label: 'มีไข้ ไอ น้ำมูก เจ็บคอ ปวดศีรษะ หรือเวียนศีรษะ', short: 'ไข้/ไอ/เจ็บคอ/ปวดศีรษะ', next: 'generalCheck' },
+      { label: 'ปวดท้อง ท้องเสีย คลื่นไส้ อาเจียน หรือผื่นคัน', short: 'ปวดท้อง/ท้องเสีย/ผื่นคัน', next: 'abdominalCheck' },
+      { label: 'ปวดฟัน เหงือกบวม ฟันผุ อุดฟัน ถอนฟัน หรือขูดหินปูน', short: 'ฟัน/เหงือก/ช่องปาก', next: 'dentalDetail' },
+      { label: 'ปวดกล้ามเนื้อ ปวดหลัง ปวดข้อ ข้อติด หรือบาดเจ็บกระดูก', short: 'กล้ามเนื้อ/กระดูก/ข้อ', next: 'musculoBranch' },
+      { label: 'ปวดหู หูอื้อ ไซนัส เสียงแหบ หรือสิ่งแปลกปลอมเข้าหู/จมูก/คอ', short: 'หู คอ จมูก', next: 'entDetail' },
+      { label: 'ตั้งครรภ์ ฝากครรภ์ ดูแลหลังคลอด หรืออาการทางนรีเวช/ประจำเดือน', short: 'ตั้งครรภ์/สุขภาพสตรี', next: 'womenBranch' },
+      { label: 'นวดไทย ประคบสมุนไพร ยาสมุนไพร หรือทำกายภาพบำบัดฟื้นฟูร่างกาย', short: 'กายภาพ/แพทย์แผนไทย', next: 'rehabTraditionalBranch' },
+      { label: 'มาติดตามโรคประจำตัว รับยา ฉีดวัคซีน หรือตรวจสุขภาพ', short: 'ติดตามอาการ/รับยา/วัคซีน', next: 'medFollowup' },
+      { label: 'มีอาการอื่น ๆ หรือยังไม่แน่ใจ', short: 'อาการอื่น/ยังไม่แน่ใจ', next: 'clarifyUnsure' },
+      { label: 'อาการฉุกเฉิน: เจ็บหน้าอกรุนแรง หายใจลำบากมาก หมดสติ ชัก เลือดออกมาก หรืออ่อนแรงฉับพลัน', short: 'อาการฉุกเฉินวิกฤต', next: 'ER', urgent: true },
+      { label: 'ประสบอุบัติเหตุ หกล้ม ถูกของมีคมบาด แผลถลอก ไฟไหม้/น้ำร้อนลวก หรือสัตว์กัด/ต่อย', short: 'อุบัติเหตุ/บาดแผล/สัตว์กัด', next: 'accidentDetail' }
+    ]
+  },
+  generalCheck: {
+    question: 'ผู้ที่มีอาการอยู่ในกลุ่มอายุใด และมีอาการเด่นเพิ่มเติมหรือไม่?',
+    choices: [
+      { label: 'เด็ก (อายุต่ำกว่า 15 ปี)', short: 'เด็ก (<15 ปี)', next: 'pedDetail' },
+      { label: 'ผู้ใหญ่ — เด่นที่ปวดหู หูอื้อ ปวดไซนัส หรือเสียงแหบนาน', short: 'ผู้ใหญ่/เด่นทางหู คอ จมูก', next: 'entDetail' },
+      { label: 'ผู้ใหญ่ — มีไข้ ไอ เจ็บคอ ปวดศีรษะ หรือเวียนศีรษะทั่วไป', short: 'ผู้ใหญ่/อาการทั่วไป', next: 'medSeverity' }
+    ]
+  },
+  abdominalCheck: {
+    question: 'ผู้ที่มีอาการอยู่ในกลุ่มใด?',
+    choices: [
+      { label: 'เด็ก (อายุต่ำกว่า 15 ปี)', short: 'เด็ก (<15 ปี)', next: 'pedDetail' },
+      { label: 'ผู้หญิงที่กำลังตั้งครรภ์ หรือมีอาการปวดท้องน้อย/ประจำเดือนผิดปกติร่วมด้วย', short: 'เกี่ยวข้องกับครรภ์/นรีเวช', next: 'womenBranch' },
+      { label: 'ผู้ใหญ่ทั่วไป (ปวดท้อง ท้องเสีย คลื่นไส้ หรือผื่นคัน)', short: 'ผู้ใหญ่ทั่วไป', next: 'medSeverity' }
+    ]
+  },
+  pedDetail: {
+    question: 'น้องมีอาการซึมมาก หอบเหนื่อยมาก หรือไข้สูงจนชักหรือไม่?',
+    choices: [
+      { label: 'ใช่ มีอาการซึมมาก หอบเหนื่อยมาก หรือชัก', short: 'เด็กอาการฉุกเฉิน', next: 'ER', urgent: true },
+      { label: 'ไม่มีอาการข้างต้น ต้องการพบกุมารแพทย์', short: 'ไม่มีอาการฉุกเฉินในเด็ก', next: 'PED' }
+    ]
+  },
+  medSeverity: {
+    question: 'อาการขณะนี้รุนแรงมาก เช่น หอบเหนื่อยมาก ปวดท้องรุนแรง หรืออาเจียนไม่หยุดหรือไม่?',
+    choices: [
+      { label: 'ใช่ อาการรุนแรงมาก ทนไม่ไหว', short: 'อาการรุนแรงมาก', next: 'ER', urgent: true },
+      { label: 'ไม่รุนแรง ต้องการพบแพทย์ตรวจรักษา', short: 'อาการทั่วไป', next: 'MED' }
+    ]
+  },
+  medFollowup: {
+    question: 'ท่านมาติดตามอาการหรือรับบริการต่อเนื่องด้านใด?',
+    choices: [
+      { label: 'เบาหวาน ความดัน ไขมัน หัวใจ หอบหืด หรือโรคอายุรกรรมทั่วไป', short: 'โรคประจำตัว/อายุรกรรม', next: 'MED' },
+      { label: 'เด็กมาฉีดวัคซีน ตรวจพัฒนาการ หรือติดตามอาการเด็ก (<15 ปี)', short: 'ติดตามอาการเด็ก/วัคซีน', next: 'PED' },
+      { label: 'ตรวจครรภ์ / ฝากครรภ์ต่อเนื่อง', short: 'ฝากครรภ์ต่อเนื่อง', next: 'ancCheck' },
+      { label: 'ทำกายภาพบำบัดต่อเนื่อง / ฟื้นฟูร่างกาย', short: 'กายภาพบำบัดต่อเนื่อง', next: 'PHY' },
+      { label: 'ติดตามการรักษาแพทย์แผนไทย / รับยาสมุนไพร', short: 'แพทย์แผนไทยต่อเนื่อง', next: 'THAI' },
+      { label: 'ทำฟันต่อเนื่อง (อุด ถอน ขูดหินปูน ตรวจฟัน)', short: 'ทันตกรรมต่อเนื่อง', next: 'DEN' }
+    ]
+  },
+  dentalDetail: {
+    question: 'อาการทางฟันหรือช่องปากของท่านเป็นแบบใด?',
+    choices: [
+      { label: 'หน้าบวมมากจนกลืนลำบาก อ้าปากไม่ได้ หรือเลือดออกในช่องปากไม่หยุด', short: 'ช่องปากฉุกเฉิน', next: 'ER', urgent: true },
+      { label: 'ปวดฟัน เสียวฟัน ฟันผุ หรือต้องการอุดฟัน', short: 'ปวดฟัน/ฟันผุ/อุดฟัน', next: 'DEN' },
+      { label: 'เหงือกบวม ฟันโยก ต้องการถอนฟัน หรือผ่าฟันคุด', short: 'เหงือกบวม/ถอนฟัน', next: 'DEN' },
+      { label: 'ขูดหินปูน ตรวจสุขภาพช่องปาก หรือทำฟันปลอม', short: 'ขูดหินปูน/ตรวจช่องปาก', next: 'DEN' }
+    ]
+  },
+  womenBranch: {
+    question: 'ท่านมารับบริการด้านใด?',
+    choices: [
+      { label: 'ตั้งครรภ์ — มาฝากครรภ์ครั้งแรก หรือตรวจครรภ์ตามปกติ', short: 'ฝากครรภ์/ตรวจครรภ์', next: 'ancCheck' },
+      { label: 'ตั้งครรภ์ — มีเลือดออก ปวดท้องรุนแรง น้ำเดิน หรือลูกดิ้นน้อยลง', short: 'ตั้งครรภ์อาการฉุกเฉิน', next: 'ER', urgent: true },
+      { label: 'ดูแลหลังคลอดด้วยแพทย์แผนไทย (ทับหม้อเกลือ / ประคบสมุนไพร)', short: 'ดูแลหลังคลอดแผนไทย', next: 'THAI' },
+      { label: 'ไม่ได้ตั้งครรภ์ — ปวดท้องน้อย ประจำเดือนผิดปกติ ตกขาว หรือตรวจภายใน', short: 'อาการทางนรีเวช', next: 'OBG' }
+    ]
+  },
+  ancCheck: {
+    question: 'ขณะนี้มีอาการผิดปกติ เช่น เลือดออกช่องคลอด ปวดท้องเกร็งมาก หรือน้ำเดินหรือไม่?',
+    choices: [
+      { label: 'ใช่ มีเลือดออก ปวดท้องมาก หรือน้ำเดิน', short: 'ครรภ์มีอาการผิดปกติเร่งด่วน', next: 'ER', urgent: true },
+      { label: 'ไม่มีอาการผิดปกติ มาฝากครรภ์ตามปกติ', short: 'ฝากครรภ์ปกติ', next: 'ANC' }
+    ]
+  },
+  musculoBranch: {
+    question: 'อาการปวดกล้ามเนื้อ กระดูก หรือข้อ เกิดจากสาเหตุใด?',
+    choices: [
+      { label: 'เพิ่งเกิดอุบัติเหตุ หกล้ม กระแทก ข้อพลิก หรือสงสัยกระดูกหัก/เคลื่อน', short: 'บาดเจ็บ/อุบัติเหตุ', next: 'injuryDetail' },
+      { label: 'ปวดข้อบวมแดงมาก มีไข้ร่วมด้วย หรือเดินลงน้ำหนักไม่ได้เลย', short: 'ข้อบวมรุนแรง/ลงน้ำหนักไม่ได้', next: 'ORT' },
+      { label: 'ปวดเมื่อยเรื้อรัง ข้อติด กล้ามเนื้อตึง อัมพฤกษ์ หรือต้องการฟื้นฟูร่างกาย', short: 'ปวดเรื้อรัง/ฟื้นฟู', next: 'rehabTraditionalBranch' }
+    ]
+  },
+  injuryDetail: {
+    question: 'ลักษณะการบาดเจ็บเป็นอย่างไร?',
+    choices: [
+      { label: 'เลือดออกมาก แผลลึก กระดูกผิดรูป หรือศีรษะกระแทกรุนแรง', short: 'บาดเจ็บรุนแรง', next: 'ER', urgent: true },
+      { label: 'ปวดบวมบริเวณกระดูกหรือข้อ ข้อแพลง บาดเจ็บไม่รุนแรง', short: 'บาดเจ็บกระดูก/ข้อไม่รุนแรง', next: 'ORT' }
+    ]
+  },
+  accidentDetail: {
+    question: 'อุบัติเหตุที่เกิดขึ้นมีลักษณะหรือความรุนแรงแบบใด?',
+    choices: [
+      { label: 'เลือดออกมาก แผลลึก หมดสติ ศีรษะกระแทกรุนแรง กระดูกผิดรูป หรือหายใจลำบาก', short: 'อุบัติเหตุรุนแรง/ฉุกเฉิน', next: 'ER', urgent: true },
+      { label: 'หกล้ม กระแทก ข้อพลิก ข้อแพลง หรือสงสัยกระดูกหัก/เคลื่อน (ไม่มีแผลเลือดออกมาก)', short: 'บาดเจ็บกระดูก/ข้อจากอุบัติเหตุ', next: 'ORT' },
+      { label: 'แผลมีดบาด แผลถลอก แผลไฟไหม้/น้ำร้อนลวก หรือถูกสัตว์กัด/แมลงต่อย (ไม่รุนแรง)', short: 'ทำแผล/สัตว์กัด/ไฟไหม้ไม่รุนแรง', next: 'ER' },
+      { label: 'มาล้างแผลต่อเนื่อง ตัดไหม หรือฉีดวัคซีนบาดทะยัก/พิษสุนัขบ้าตามนัด', short: 'ล้างแผลต่อเนื่อง/ฉีดวัคซีน', next: 'ER' }
+    ]
+  },
+  rehabTraditionalBranch: {
+    question: 'ท่านต้องการแนวทางการดูแลรักษาแบบใด?',
+    choices: [
+      { label: 'กายภาพบำบัด — ฟื้นฟูการเคลื่อนไหว อัมพฤกษ์/อัมพาต ปวดคอ บ่า หลัง เข่า หรือหลังผ่าตัด', short: 'กายภาพบำบัด', next: 'PHY' },
+      { label: 'แพทย์แผนไทย — นวดเพื่อการรักษา ประคบสมุนไพร อบไอน้ำ ยาสมุนไพร หรือดูแลหลังคลอด', short: 'แพทย์แผนไทย', next: 'THAI' },
+      { label: 'ต้องการให้แพทย์ตรวจวินิจฉัยกระดูกและข้อก่อน', short: 'ตรวจกระดูกและข้อ', next: 'ORT' }
+    ]
+  },
+  entDetail: {
+    question: 'อาการเกี่ยวกับ หู คอ จมูก ของท่านคือข้อใด?',
+    choices: [
+      { label: 'หายใจลำบากมาก หรือเลือดกำเดาไหลไม่หยุดปริมาณมาก', short: 'ทางเดินหายใจ/เลือดกำเดาฉุกเฉิน', next: 'ER', urgent: true },
+      { label: 'ปวดหู หูอื้อ มีน้ำไหลจากหู หรือสิ่งแปลกปลอมเข้าหู', short: 'อาการทางหู', next: 'ENT' },
+      { label: 'คัดจมูกเรื้อรัง ไซนัส เลือดกำเดา หรือสิ่งแปลกปลอมเข้าจมูก', short: 'อาการทางจมูก/ไซนัส', next: 'ENT' },
+      { label: 'เสียงแหบนาน กลืนติด ก้างติดคอ หรือต่อมทอนซิลโต', short: 'อาการทางลำคอ', next: 'ENT' }
+    ]
+  },
+  clarifyUnsure: {
+    question: 'อาการที่รบกวนท่านมากที่สุดเกี่ยวข้องกับส่วนใดของร่างกาย?',
+    choices: [
+      { label: 'อาการในเด็กอายุต่ำกว่า 15 ปี', short: 'เด็ก (<15 ปี)', next: 'pedDetail' },
+      { label: 'ไข้ อ่อนเพลีย ปวดหัว ปวดท้อง ผื่น หรืออาการภายในทั่วไป', short: 'อาการทั่วไป/อายุรกรรม', next: 'medSeverity' },
+      { label: 'ฟัน เหงือก หรือช่องปาก', short: 'ช่องปาก/ฟัน', next: 'dentalDetail' },
+      { label: 'หู จมูก ไซนัส หรือลำคอ', short: 'หู คอ จมูก', next: 'entDetail' },
+      { label: 'กล้ามเนื้อ หลัง แขน ขา ข้อ หรือกระดูก', short: 'กล้ามเนื้อ/กระดูก/ข้อ', next: 'musculoBranch' },
+      { label: 'การตั้งครรภ์ หรือสุขภาพสตรี', short: 'ครรภ์/สตรี', next: 'womenBranch' },
+      { label: 'ต้องการนวดไทย สมุนไพร หรือทำกายภาพบำบัด', short: 'กายภาพ/แพทย์แผนไทย', next: 'rehabTraditionalBranch' }
+    ]
+  },
+  // คำถามเริ่มต้นเฉพาะสำหรับ "ตู้หน้าแผนก" แต่ละแผนก
+  dept_DEN: {
+    question: 'วันนี้มารับบริการทันตกรรมเรื่องใด?',
+    choices: [
+      { label: 'ปวดฟัน เสียวฟัน ฟันผุ หรือต้องการอุดฟัน', short: 'ปวดฟัน/ฟันผุ/อุดฟัน', next: 'DEN' },
+      { label: 'เหงือกบวม ฟันโยก ต้องการถอนฟัน หรือผ่าฟันคุด', short: 'เหงือกบวม/ถอนฟัน', next: 'DEN' },
+      { label: 'ขูดหินปูน ตรวจสุขภาพช่องปาก หรือทำฟันปลอม', short: 'ขูดหินปูน/ตรวจช่องปาก', next: 'DEN' },
+      { label: 'ติดตามการรักษาทันตกรรมต่อเนื่อง', short: 'ทันตกรรมต่อเนื่อง', next: 'DEN' },
+      { label: 'หน้าบวมมากจนกลืนลำบาก อ้าปากไม่ได้ หรือเลือดออกในช่องปากไม่หยุด', short: 'ช่องปากฉุกเฉิน', next: 'ER', urgent: true }
+    ]
+  },
+  dept_ANC: {
+    question: 'วันนี้มาฝากครรภ์เรื่องใด?',
+    choices: [
+      { label: 'มาฝากครรภ์ครั้งแรก', short: 'ฝากครรภ์ครั้งแรก', next: 'ancCheck' },
+      { label: 'มาตรวจครรภ์ต่อเนื่องตามปกติ', short: 'ตรวจครรภ์ต่อเนื่อง', next: 'ancCheck' },
+      { label: 'ปรึกษาอาการระหว่างตั้งครรภ์ (อาการไม่รุนแรง)', short: 'ปรึกษาอาการตั้งครรภ์', next: 'ancCheck' },
+      { label: 'มีเลือดออก ปวดท้องเกร็งรุนแรง น้ำเดิน หรือลูกดิ้นน้อยลง', short: 'ตั้งครรภ์อาการฉุกเฉิน', next: 'ER', urgent: true }
+    ]
+  },
+  dept_PHY: {
+    question: 'วันนี้มารับบริการกายภาพบำบัดด้านใด?',
+    choices: [
+      { label: 'ฟื้นฟูการเคลื่อนไหว อัมพฤกษ์/อัมพาต หรือหลังผ่าตัด', short: 'ฟื้นฟู/อัมพฤกษ์/หลังผ่าตัด', next: 'PHY' },
+      { label: 'ปวดคอ บ่า ไหล่ หลัง เข่า หรือข้อติดเรื้อรัง', short: 'ปวดกล้ามเนื้อ/ข้อเรื้อรัง', next: 'PHY' },
+      { label: 'ทำกายภาพบำบัดต่อเนื่องตามแผนการรักษา', short: 'กายภาพบำบัดต่อเนื่อง', next: 'PHY' },
+      { label: 'บาดเจ็บกล้ามเนื้อหรือข้อจากการออกกำลังกาย/ทำงาน', short: 'บาดเจ็บกล้ามเนื้อ/ข้อ', next: 'PHY' }
+    ]
+  },
+  dept_THAI: {
+    question: 'วันนี้มารับบริการแพทย์แผนไทยด้านใด?',
+    choices: [
+      { label: 'นวดเพื่อการรักษาและฟื้นฟูสุขภาพ', short: 'นวดเพื่อการรักษา', next: 'THAI' },
+      { label: 'ประคบสมุนไพร หรืออบไอน้ำสมุนไพร', short: 'ประคบ/อบสมุนไพร', next: 'THAI' },
+      { label: 'ดูแลมารดาหลังคลอด (ทับหม้อเกลือ / ประคบสมุนไพร)', short: 'ดูแลหลังคลอดแผนไทย', next: 'THAI' },
+      { label: 'รับยาสมุนไพร หรือปรึกษาแพทย์แผนไทย', short: 'ยาสมุนไพร/ปรึกษา', next: 'THAI' }
+    ]
+  },
+  dept_MED: {
+    question: 'วันนี้มาพบแพทย์อายุรกรรมด้วยอาการใด?',
+    choices: [
+      { label: 'มีไข้ ไอ น้ำมูก เจ็บคอ ปวดศีรษะ หรือเวียนศีรษะ', short: 'ไข้/ไอ/เจ็บคอ/ปวดศีรษะ', next: 'medSeverity' },
+      { label: 'ปวดท้อง ท้องเสีย คลื่นไส้ อาเจียน หรือผื่นคัน', short: 'ปวดท้อง/ท้องเสีย/ผื่นคัน', next: 'medSeverity' },
+      { label: 'ติดตามโรคประจำตัว (เบาหวาน ความดัน ไขมัน หัวใจ) หรือรับยา', short: 'โรคประจำตัว/รับยา', next: 'MED' },
+      { label: 'ตรวจสุขภาพ หรือปรึกษาอาการทั่วไป', short: 'ตรวจสุขภาพ/ปรึกษาทั่วไป', next: 'MED' },
+      { label: 'เจ็บหน้าอกรุนแรง หายใจลำบากมาก หมดสติ ชัก หรืออ่อนแรงฉับพลัน', short: 'อาการฉุกเฉินวิกฤต', next: 'ER', urgent: true }
+    ]
+  },
+  dept_PED: {
+    question: 'วันนี้น้องมาตรวจกุมารเวชกรรมเรื่องใด?',
+    choices: [
+      { label: 'มีไข้ ไอ น้ำมูก เจ็บคอ ปวดท้อง หรือผื่น', short: 'ไข้/ไอ/ปวดท้อง/ผื่นในเด็ก', next: 'pedDetail' },
+      { label: 'ฉีดวัคซีน ตรวจพัฒนาการ หรือตรวจสุขภาพเด็ก', short: 'วัคซีน/ตรวจสุขภาพเด็ก', next: 'PED' },
+      { label: 'ติดตามอาการเดิมในเด็ก', short: 'ติดตามอาการเด็ก', next: 'PED' },
+      { label: 'น้องซึมมาก หอบเหนื่อยมาก หรือไข้สูงจนชัก', short: 'เด็กอาการฉุกเฉิน', next: 'ER', urgent: true }
+    ]
+  },
+  dept_ORT: {
+    question: 'วันนี้มาตรวจกระดูกและข้อด้วยเรื่องใด?',
+    choices: [
+      { label: 'หกล้ม กระแทก ข้อแพลง หรือปวดบวมกระดูก/ข้อ', short: 'หกล้ม/ข้อแพลง/ปวดบวม', next: 'injuryDetail' },
+      { label: 'ปวดข้อ ปวดหลัง ปวดเข่า หรือกระดูกเรื้อรัง', short: 'ปวดกระดูก/ข้อเรื้อรัง', next: 'ORT' },
+      { label: 'ติดตามผลการรักษากระดูกและข้อ / ถอดเฝือก / ทำแผลกระดูก', short: 'ติดตามการรักษากระดูก', next: 'ORT' },
+      { label: 'เลือดออกมาก แผลลึก หรือกระดูกผิดรูปรุนแรง', short: 'บาดเจ็บรุนแรง', next: 'ER', urgent: true }
+    ]
+  },
+  dept_OBG: {
+    question: 'วันนี้มารับบริการสูติ-นรีเวชเรื่องใด?',
+    choices: [
+      { label: 'ปวดท้องน้อย ประจำเดือนผิดปกติ หรือตกขาว', short: 'ปวดท้องน้อย/ประจำเดือน/ตกขาว', next: 'OBG' },
+      { label: 'ตรวจภายใน ตรวจคัดกรองมะเร็งปากมดลูก หรือวางแผนครอบครัว', short: 'ตรวจภายใน/วางแผนครอบครัว', next: 'OBG' },
+      { label: 'ติดตามผลการรักษาทางนรีเวช', short: 'ติดตามอาการนรีเวช', next: 'OBG' },
+      { label: 'เลือดออกทางช่องคลอดปริมาณมาก หรือปวดท้องน้อยรุนแรงมาก', short: 'อาการนรีเวชฉุกเฉิน', next: 'ER', urgent: true }
+    ]
+  },
+  dept_ENT: {
+    question: 'วันนี้มาตรวจ หู คอ จมูก ด้วยอาการใด?',
+    choices: [
+      { label: 'ปวดหู หูอื้อ มีน้ำไหลจากหู หรือสิ่งแปลกปลอมเข้าหู', short: 'อาการทางหู', next: 'ENT' },
+      { label: 'คัดจมูกเรื้อรัง ไซนัส เลือดกำเดา หรือสิ่งแปลกปลอมเข้าจมูก', short: 'อาการทางจมูก/ไซนัส', next: 'ENT' },
+      { label: 'เสียงแหบนาน กลืนติด ก้างติดคอ หรือต่อมทอนซิลโต', short: 'อาการทางลำคอ', next: 'ENT' },
+      { label: 'หายใจลำบากมาก หรือเลือดกำเดาไหลไม่หยุดปริมาณมาก', short: 'ทางเดินหายใจ/เลือดกำเดาฉุกเฉิน', next: 'ER', urgent: true }
+    ]
+  }
+};
+let visitQuizTree = { ...defaultVisitQuizTree };
+
+let kioskDepartments = Object.values(visitQuizDestinations)
+  .filter(item => item.code !== 'ER')
+  .map(({ code, name }) => ({ code, name }));
+
+function departmentNameOf(code) {
+  return kioskDepartments.find(item => item.code === code)?.name || visitQuizDestinations[code]?.name || code;
+}
+
+function destinationOf(code) {
+  if (visitQuizDestinations[code]) return visitQuizDestinations[code];
+  const name = departmentNameOf(code);
+  return { code, name, urgent: false, note: `สำหรับเข้ารับบริการที่แผนก${name}` };
+}
+
+function initialQuizNode() {
+  if (currentKioskMode === 'department' && currentDepartmentCode) {
+    const key = `dept_${currentDepartmentCode}`;
+    if (visitQuizTree[key]) return key;
+    return 'dept_CUSTOM';
+  }
+  return 'symptoms';
+}
+
+function quizNodeFor(key) {
+  if (key === 'dept_CUSTOM') {
+    const name = departmentNameOf(currentDepartmentCode);
+    return {
+      question: `วันนี้มารับบริการแผนก${name}เรื่องใด?`,
+      choices: [
+        { label: `มาตรวจอาการใหม่ / อาการทั่วไปของแผนก${name}`, short: `ตรวจอาการใหม่ (${name})`, next: currentDepartmentCode },
+        { label: `มาติดตามอาการเดิม / รับบริการต่อเนื่อง`, short: `ติดตามอาการ (${name})`, next: currentDepartmentCode },
+        { label: 'อาการรุนแรงฉุกเฉิน (หายใจลำบากมาก หมดสติ เลือดออกมาก)', short: 'อาการฉุกเฉินวิกฤต', next: 'ER', urgent: true }
+      ]
+    };
+  }
+  return visitQuizTree[key];
+}
+
+function applyKioskModeUi() {
+  const isDept = currentKioskMode === 'department' && Boolean(currentDepartmentCode);
+  const deptName = isDept ? departmentNameOf(currentDepartmentCode) : '';
+  const headerLoc = $('#kioskHeaderLocation');
+  if (headerLoc) headerLoc.textContent = isDept ? `Chatturat Hospital · ตู้หน้าแผนก${deptName}` : 'Chatturat Hospital · ตู้บริการห้องบัตร';
+  const badge = $('#kioskModeBadge');
+  if (badge) badge.textContent = isDept ? `ตู้หน้าแผนก · ${deptName}` : 'ตู้บริการห้องบัตร · คัดแยกทุกแผนก';
+  const heading = $('#visitReasonHeading');
+  if (heading) heading.textContent = isDept ? `รับหมายเลขคิวแผนก${deptName}` : 'คัดแยกแผนกที่ต้องรับบริการ';
+  const lead = $('.visit-quiz-lead');
+  if (lead) lead.textContent = isDept
+    ? `ไม่พบนัดหมายของวันนี้ กดยืนยันด้านล่างเพื่อรับหมายเลขคิวแผนก${deptName}ได้ทันที`
+    : 'ไม่พบนัดหมายของวันนี้ กรุณาตอบคำถามทีละข้อเพื่อให้ระบบช่วยหาแผนกที่เหมาะสม';
+}
+
+let visitQuizNode = initialQuizNode();
+let visitQuizHistory = [];
+let visitQuizResult = null;
+
+function renderVisitQuizHistory() {
+  const container = $('#visitQuizHistory');
+  if (!visitQuizHistory.length) {
+    container.hidden = true;
+    container.replaceChildren();
+    return;
+  }
+  container.hidden = false;
+  container.replaceChildren(...visitQuizHistory.map((item, index) => {
+    const chip = document.createElement('span');
+    chip.className = 'visit-quiz-chip';
+    const num = document.createElement('b');
+    num.textContent = `${index + 1}.`;
+    chip.append(num, ' ' + item.short);
+    return chip;
+  }));
+}
+
+function renderVisitQuiz() {
+  renderVisitQuizHistory();
+  if (visitQuizResult) {
+    $('#visitQuizStep').hidden = true;
+    $('#visitReasonForm').hidden = false;
+    const isDirectDept = currentKioskMode === 'department' && Boolean(currentDepartmentCode) && visitQuizHistory.length === 0;
+    const card = $('#visitDepartmentCard');
+    card.classList.toggle('is-urgent', visitQuizResult.urgent);
+    $('#visitDeptLabel').textContent = visitQuizResult.urgent ? '⚠ แจ้งเตือนอาการเร่งด่วน' : (isDirectDept ? 'ตู้บริการหน้าแผนก' : 'แผนกที่แนะนำ');
+    $('#visitDeptName').textContent = visitQuizResult.name;
+    $('#visitDeptNote').textContent = visitQuizResult.note;
+    const summaryEl = $('#visitDeptSummary');
+    summaryEl.hidden = visitQuizHistory.length === 0;
+    summaryEl.textContent = visitQuizHistory.length ? ('คำตอบของท่าน: ' + visitQuizHistory.map(item => item.short).join(' → ')) : '';
+    const restartBtn = $('#visitQuizRestart');
+    if (restartBtn) restartBtn.hidden = isDirectDept;
+    const submitBtn = $('#visitReasonForm button[type="submit"]');
+    if (submitBtn) submitBtn.textContent = visitQuizResult.urgent ? 'บันทึกและแจ้งเจ้าหน้าที่ทันที' : 'ยืนยันและรับหมายเลขคิว';
+    $('#visitReasonText').setCustomValidity('');
+    return;
+  }
+  const node = quizNodeFor(visitQuizNode);
+  $('#visitQuizStep').hidden = false;
+  $('#visitReasonForm').hidden = true;
+  $('#visitQuizProgress').textContent = currentKioskMode === 'department' && currentDepartmentCode
+    ? `แผนก${departmentNameOf(currentDepartmentCode)} · คำถามที่ ${visitQuizHistory.length + 1}`
+    : `คำถามที่ ${visitQuizHistory.length + 1}`;
+  $('#visitQuizQuestion').textContent = node.question;
+  $('#visitQuizBack').hidden = visitQuizHistory.length === 0;
+  $('#visitQuizBack').textContent = '← ย้อนกลับไปข้อก่อนหน้า';
+  const choicesEl = $('#visitQuizChoices');
+  choicesEl.replaceChildren(...node.choices.map((choice, index) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'visit-quiz-choice' + (choice.urgent ? ' is-urgent' : '');
+    button.dataset.quizNext = choice.next;
+    button.dataset.quizIndex = String(index);
+    const text = document.createElement('span');
+    text.textContent = choice.label;
+    const arrow = document.createElement('span');
+    arrow.className = 'choice-arrow';
+    arrow.setAttribute('aria-hidden', 'true');
+    arrow.textContent = choice.urgent ? '!' : '→';
+    button.append(text, arrow);
+    button.addEventListener('click', () => {
+      visitQuizHistory.push({ node: visitQuizNode, label: choice.label, short: choice.short, next: choice.next });
+      if (visitQuizTree[choice.next]) {
+        visitQuizNode = choice.next;
+        visitQuizResult = null;
+      } else {
+        visitQuizResult = destinationOf(choice.next);
+      }
+      renderVisitQuiz();
+    });
+    return button;
+  }));
+}
+
+function resetVisitQuiz() {
+  const isDept = currentKioskMode === 'department' && Boolean(currentDepartmentCode);
+  visitQuizNode = initialQuizNode();
+  visitQuizHistory = [];
+  visitQuizResult = isDept ? destinationOf(currentDepartmentCode) : null;
+  $('#visitReasonForm').reset();
   $('#visitReasonText').setCustomValidity('');
+  applyKioskModeUi();
+  renderVisitQuiz();
+}
+
+function startVisitQuiz(newlyRegistered) {
+  $('#visitReasonNotice').textContent = newlyRegistered ? 'บันทึกประวัติลงทะเบียนเรียบร้อยแล้ว' : 'ตรวจสอบประวัติเรียบร้อยแล้ว';
+  resetVisitQuiz();
+}
+
+$('#visitQuizBack').addEventListener('click', () => {
+  if (!visitQuizHistory.length) { resetAll(); return; }
+  const previous = visitQuizHistory.pop();
+  visitQuizNode = previous.node;
+  visitQuizResult = null;
+  renderVisitQuiz();
 });
-$('#visitReasonForm').addEventListener('reset', () => {
-  document.querySelectorAll('[data-visit-symptom]').forEach(button => button.setAttribute('aria-pressed', 'false'));
-  $('#visitReasonText').setCustomValidity('');
+
+$('#visitQuizRestart').addEventListener('click', () => {
+  if (!visitQuizHistory.length) { resetVisitQuiz(); return; }
+  const previous = visitQuizHistory.pop();
+  visitQuizNode = previous.node;
+  visitQuizResult = null;
+  renderVisitQuiz();
 });
+
 $('#visitReasonForm').addEventListener('submit', event => {
   event.preventDefault();
+  if (!visitQuizResult) return;
   const input = $('#visitReasonText'), details = input.value.trim();
-  const selections = [...document.querySelectorAll('[data-visit-symptom][aria-pressed="true"]')].map(button => button.dataset.visitSymptom);
-  const symptoms = selections.filter(value => value !== 'other');
-  const reason = [symptoms.join(', '), details ? (symptoms.length ? 'รายละเอียด: ' : '') + details : ''].filter(Boolean).join(' · ');
-  input.setCustomValidity(selections.includes('other') && !details ? 'กรุณาระบุรายละเอียดสำหรับ “อื่น ๆ”' : !reason ? 'กรุณาเลือกอาการหรือระบุเหตุผลที่มารับบริการ' : reason.length > 500 ? 'อาการและรายละเอียดรวมกันต้องไม่เกิน 500 ตัวอักษร กรุณาย่อรายละเอียด' : '');
-  if (!event.target.reportValidity()) return;
+  const pathSummary = visitQuizHistory.map(item => item.short).join(' → ');
+  const prefix = pathSummary
+    ? `[แผนกแนะนำ: ${visitQuizResult.name} (${visitQuizResult.code})] ${pathSummary}`
+    : `[รับคิวหน้าแผนก: ${visitQuizResult.name} (${visitQuizResult.code})]`;
+  const reason = [prefix, details ? `เพิ่มเติม: ${details}` : ''].filter(Boolean).join(' · ').slice(0, 500);
+  if (details.length > 200) {
+    input.setCustomValidity('รายละเอียดเพิ่มเติมต้องไม่เกิน 200 ตัวอักษร');
+    event.target.reportValidity();
+    return;
+  }
+  const destination = visitQuizResult;
   guarded(event.target, async alive => {
     try {
-      await HospitalApi.saveVisitReason(activePatientId, reason);
+      const result = await HospitalApi.saveVisitReason(activePatientId, reason, destination.urgent ? null : destination.code);
       if (!alive()) return;
-      $('#dtitle').textContent = 'กรุณาไปจุดคัดกรองผู้ป่วยนอก';
-      $('#dbody').textContent = 'บันทึกข้อมูลและอาการเรียบร้อยแล้ว ให้เจ้าหน้าที่ที่จุดคัดกรองประเมินและจัดแผนกรับบริการต่อ หากไม่ทราบทาง กรุณาสอบถามประชาสัมพันธ์ ขณะนี้ยังไม่ออกเลขคิว ข้อมูลนี้เป็นทะเบียน MediQueue ไม่ใช่ HN โรงพยาบาล';
+      const body = $('#dbody');
+      body.replaceChildren();
+      if (destination.urgent) {
+        $('#dtitle').textContent = '⚠ กรุณาติดต่อห้องฉุกเฉินทันที';
+        body.textContent = `บันทึกข้อมูลเรียบร้อยแล้ว (แผนกที่แนะนำ: ${destination.name}) กรุณาแจ้งเจ้าหน้าที่ใกล้ตัวหรือตรงไปยังจุดฉุกเฉินทันทีโดยไม่ต้องรอคิว`;
+      } else if (result.queueNumber && result.department) {
+        $('#dtitle').textContent = 'ออกหมายเลขคิวเรียบร้อยแล้ว';
+        const ticket = document.createElement('div');
+        ticket.className = 'done-ticket';
+        const deptLabel = document.createElement('span');
+        deptLabel.className = 'done-ticket-dept';
+        deptLabel.textContent = `แผนก ${result.department.name}`;
+        const number = document.createElement('strong');
+        number.className = 'done-ticket-number';
+        number.textContent = result.queueNumber;
+        const meta = document.createElement('small');
+        meta.className = 'done-ticket-meta';
+        meta.textContent = `แจ้งมาถึงแล้ว${result.time ? ` · เวลา ${result.time} น.` : ''} · กรุณารอเรียกคิวที่หน้าแผนก${result.department.name}`;
+        ticket.append(deptLabel, number, meta);
+        body.append(ticket);
+      } else {
+        $('#dtitle').textContent = `แผนกที่แนะนำ: ${destination.name}`;
+        body.textContent = `บันทึกข้อมูลและผลคัดแยกเรียบร้อยแล้ว กรุณารอเจ้าหน้าที่ตรวจสอบและออกเลขคิวเข้าแผนก${destination.name} หากไม่ทราบทาง กรุณาสอบถามประชาสัมพันธ์ (ขณะนี้ยังไม่ออกเลขคิว)`;
+      }
       show('done');
-    } catch (error) { if (alive()) showMsg('ยังไม่สามารถส่งข้อมูลได้', error.message || 'กรุณาลองใหม่หรือติดต่อเจ้าหน้าที่'); }
+    } catch (error) { if (alive()) showMsg(error.code === 'KIOSK_DISABLED' ? 'ตู้ปิดให้บริการชั่วคราว' : 'ยังไม่สามารถส่งข้อมูลได้', error.message || 'กรุณาลองใหม่หรือติดต่อเจ้าหน้าที่'); }
   });
 });
 $('#visitReasonText').addEventListener('input', event => event.target.setCustomValidity(''));
@@ -276,7 +717,7 @@ async function loadBookingSlots(route) {
     select.replaceChildren(new Option('— กรุณาเลือกเวลา —', ''), ...availability.slots.filter(slot => slot.available > 0).map(slot => new Option(`${slot.label} (ว่าง ${slot.available})`, slot.value)));
     $('#slotPanel').hidden = false;
     if (!availability.slots.some(slot => slot.available > 0)) showMsg('ไม่มีช่วงเวลาว่างวันนี้', 'กรุณาติดต่อเจ้าหน้าที่');
-  } catch (error) { if (requestId === slotRequest && current === session) showMsg('จองบริการนี้ไม่ได้', error.message); }
+  } catch (error) { if (requestId === slotRequest && current === session) showMsg(error.code === 'KIOSK_DISABLED' ? 'ตู้ปิดให้บริการชั่วคราว' : 'จองบริการนี้ไม่ได้', error.message); }
 }
 $('#bookingSlot').addEventListener('change', () => { $('#triageContinue').disabled = !$('#bookingSlot').value; });
 
@@ -357,7 +798,7 @@ $('#triageContinue').addEventListener('click', async () => {
         if (current !== session) return;
         button.disabled = false;
         button.textContent = 'จองคิวแผนกนี้';
-        showMsg('จองคิวไม่สำเร็จ', error.message || 'กรุณาติดต่อเจ้าหน้าที่เพื่อรับคิว');
+        showMsg(error.code === 'KIOSK_DISABLED' ? 'ตู้ปิดให้บริการชั่วคราว' : 'จองคิวไม่สำเร็จ', error.message || 'กรุณาติดต่อเจ้าหน้าที่เพื่อรับคิว');
       }
     } else {
       $('#dtitle').textContent = 'คำแนะนำ';
@@ -462,13 +903,20 @@ const checkPhone = phoneError;
 const checkCid = digits => hasNationalIdFormat(digits) ? '' : 'กรุณากรอกเลขบัตรประชาชนให้ครบ 13 หลัก';
 const citizenId = document.querySelector('[name="citizenId"]');
 maskInput(document.querySelector('[name="phone"]'), 10, fmtPhone, checkPhone);
-maskInput($('#ph'), HospitalApi.mode === 'mock' ? 10 : 13, HospitalApi.mode === 'mock' ? fmtPhone : fmtCid, HospitalApi.mode === 'mock' ? checkPhone : () => '');
+const fmtPhoneOrCid = d => d.length > 10 ? fmtCid(d) : fmtPhone(d);
+const checkPhoneOrCid = d => {
+  if (!d) return 'กรุณากรอกเบอร์โทรศัพท์ผู้ป่วย';
+  if (d.length === 13 || /^0\d{8,9}$/.test(d)) return '';
+  return 'กรุณากรอกเบอร์โทรศัพท์ 9–10 หลัก (ขึ้นต้นด้วย 0)';
+};
+maskInput($('#ph'), 13, fmtPhoneOrCid, checkPhoneOrCid);
+maskInput($('#foundPhone'), 10, fmtPhone, d => (!d || /^0\d{8,9}$/.test(d)) ? '' : 'กรุณากรอกเบอร์โทรศัพท์ 9–10 หลัก (ขึ้นต้นด้วย 0)');
 maskInput(citizenId, 13, fmtCid, checkCid);
 document.querySelectorAll('[name="phone"]').forEach(element => {
   element.placeholder = '081-234-5678';
 });
 if (citizenId) citizenId.placeholder = '1-2345-67890-12-3';
-$('#ph').placeholder = HospitalApi.mode === 'mock' ? '081-234-5678' : 'อ่านจากบัตรอัตโนมัติ หรือกรอกเลขบัตร 13 หลัก';
+$('#ph').placeholder = 'เช่น 081-234-5678';
 $('#f').addEventListener('reset', () => citizenId?.setCustomValidity(''));
 const show = id => {
   document.querySelectorAll('.screen').forEach(e => e.classList.toggle('active', e.id === id));
@@ -718,7 +1166,7 @@ function fillFromCard(card) {
 }
 
 const CARD_TEXT = {
-  waiting: 'เสียบบัตรประชาชนที่เครื่องอ่านบัตร ข้อมูลจะขึ้นให้เอง',
+  waiting: 'เครื่องอ่านบัตรพร้อมแล้ว · เสียบบัตรได้เลย',
   mock: 'โหมดทดลอง: ใช้การกรอกเลขบัตรแทน',
   stale: 'กรุณาดึงบัตรออกแล้วเสียบใหม่ ระบบจะอ่านข้อมูลให้อัตโนมัติ',
   reading: 'กำลังอ่านบัตร... อย่าเพิ่งดึงบัตรออก',
@@ -742,6 +1190,76 @@ function clearCardPhoto() {
     figure.hidden = true;
     figure.querySelector('[data-card-photo-img]')?.removeAttribute('src');
   });
+  document.querySelectorAll('[data-card-summary]').forEach(box => {
+    box.hidden = true;
+    const rowsEl = box.querySelector('[data-card-summary-rows]');
+    if (rowsEl) rowsEl.replaceChildren();
+    else box.replaceChildren();
+  });
+  const phoneBox = $('#cardPhoneBox');
+  if (phoneBox) phoneBox.hidden = true;
+}
+function makeCardIcon(type) {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', '2');
+  svg.setAttribute('stroke-linecap', 'round');
+  svg.setAttribute('stroke-linejoin', 'round');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.classList.add('card-row-icon');
+  const paths = type === 'cid'
+    ? ['M3 6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z', 'M7 10h4', 'M7 14h10']
+    : ['M12 21s-6-5.3-6-10a6 6 0 1 1 12 0c0 4.7-6 10-6 10z', 'M12 11a2 2 0 1 0 0-4 2 2 0 0 0 0 4z'];
+  paths.forEach(d => {
+    const path = document.createElementNS(ns, 'path');
+    path.setAttribute('d', d);
+    svg.append(path);
+  });
+  return svg;
+}
+function showCardSummary(card, screen) {
+  if (!['new', 'old'].includes(screen) || !card) return;
+  const box = document.querySelector(`#${screen} [data-card-summary]`);
+  if (!box) return;
+  const target = box.querySelector('[data-card-summary-rows]') || box;
+  const c = cardToWebData(card);
+  const titlePrefix = String(card?.th?.title || '').trim();
+  const fullName = [titlePrefix + c.first, c.last].filter(Boolean).join(' ').trim();
+  const cidFormatted = c.citizenId ? fmtCid(digitsOf(c.citizenId)) : '';
+  const rows = [];
+  if (fullName) rows.push(['name', 'ชื่อ-นามสกุล', fullName, true]);
+  if (cidFormatted) rows.push(['cid', 'เลขบัตรประชาชน', cidFormatted, false]);
+  if (c.addressDetail) rows.push(['address', 'ที่อยู่ตามบัตร', c.addressDetail, false]);
+  if (!rows.length) { box.hidden = true; target.replaceChildren(); return; }
+  target.replaceChildren(...rows.map(([field, label, val, strong]) => {
+    const p = document.createElement('div');
+    p.className = 'card-summary-row';
+    p.dataset.field = field;
+    if (field === 'name') {
+      const v = document.createElement('strong');
+      v.className = 'card-summary-val';
+      v.textContent = val;
+      const tag = document.createElement('span');
+      tag.className = 'card-verified-tag';
+      tag.textContent = 'ยืนยันจากบัตรประชาชน';
+      p.append(v, tag);
+      return p;
+    }
+    const k = document.createElement('span');
+    k.className = 'card-summary-key';
+    k.append(makeCardIcon(field), document.createTextNode(label));
+    const v = document.createElement(strong ? 'strong' : 'span');
+    v.className = 'card-summary-val';
+    v.textContent = val;
+    p.append(k, v);
+    return p;
+  }));
+  box.hidden = false;
+  const phoneBox = $('#cardPhoneBox');
+  if (phoneBox && screen === 'old') phoneBox.hidden = !(found && foundFromCard);
 }
 function showCardPhoto(photo, screen) {
   clearCardPhoto();
@@ -782,14 +1300,14 @@ async function doCardRead(manual) {
       cardDataLoaded = true;
       $('#f').elements.addressDetail.focus();
     } else if (active === 'home' || active === 'old') {
-      // Display exactly the ID used for lookup, without firing the manual-input
-      // handler (which would invalidate the active lookup request).
-      $('#ph').value = fmtCid(digitsOf(card.citizenId));
+      $('#ph').value = '';
       $('#ph').setCustomValidity('');
       await guarded($('#g'), alive => findAndShow(card.citizenId, alive, card));
     }
     if (s !== session) return;
-    const hasPhoto = showCardPhoto(card.photo, document.querySelector('.screen.active')?.id);
+    const activeScreen = document.querySelector('.screen.active')?.id;
+    const hasPhoto = showCardPhoto(card.photo, activeScreen);
+    showCardSummary(card, activeScreen);
     armIdle();
     setCardState('done', hasPhoto ? CARD_TEXT.done : CARD_TEXT.noPhoto);
     if (missing.length) {
@@ -865,10 +1383,14 @@ async function guarded(form, fn) {
   catch (err) {
     console.error('Kiosk request failed:', err.code || 'API_UNAVAILABLE');
     if (s === session) {
-      const titles = { 400: 'กรุณาตรวจข้อมูลที่กรอก', 401: 'กรุณายืนยันข้อมูลใหม่', 403: 'ยังไม่สามารถทำรายการนี้ได้', 409: 'พบข้อมูลซ้ำหรือรายการเปลี่ยนแปลง', 429: 'ทำรายการถี่เกินไป กรุณารอสักครู่', 502: 'เชื่อมต่อระบบไม่สำเร็จ', 503: 'ระบบยังไม่พร้อมให้บริการ' };
-      const serverMessage = titles[err.status] && typeof err.message === 'string' ? err.message : 'ไม่สามารถดำเนินการได้ กรุณาลองใหม่หรือติดต่อเจ้าหน้าที่';
-      const code = /^[A-Z][A-Z0-9_]{1,60}$/.test(err.code || '') ? err.code : err.status ? `HTTP_${err.status}` : 'CLIENT_ERROR';
-      showMsg(titles[err.status] || 'ระบบขัดข้อง', `${serverMessage}\nรหัสข้อผิดพลาด: ${code}`);
+      if (err.code === 'KIOSK_DISABLED') {
+        showMsg('ตู้ปิดให้บริการชั่วคราว', err.message || 'ตู้เครื่องนี้ปิดให้บริการชั่วคราว กรุณาติดต่อเจ้าหน้าที่');
+      } else {
+        const titles = { 400: 'กรุณาตรวจข้อมูลที่กรอก', 401: 'กรุณายืนยันข้อมูลใหม่', 403: 'ยังไม่สามารถทำรายการนี้ได้', 409: 'พบข้อมูลซ้ำหรือรายการเปลี่ยนแปลง', 429: 'ทำรายการถี่เกินไป กรุณารอสักครู่', 502: 'เชื่อมต่อระบบไม่สำเร็จ', 503: 'ระบบยังไม่พร้อมให้บริการ' };
+        const serverMessage = titles[err.status] && typeof err.message === 'string' ? err.message : 'ไม่สามารถดำเนินการได้ กรุณาลองใหม่หรือติดต่อเจ้าหน้าที่';
+        const code = /^[A-Z][A-Z0-9_]{1,60}$/.test(err.code || '') ? err.code : err.status ? `HTTP_${err.status}` : 'CLIENT_ERROR';
+        showMsg(titles[err.status] || 'ระบบขัดข้อง', `${serverMessage}\nรหัสข้อผิดพลาด: ${code}`);
+      }
     }
   }
   finally { btn.disabled = false; btn.textContent = label; }
@@ -888,8 +1410,7 @@ $('#f').addEventListener('submit', e => {
     const d = Object.fromEntries(new FormData(form));
     d.citizenId = digitsOf(d.citizenId);
     d.addressDetail = String(d.addressDetail || '').replace(/\s+/g, ' ').trim();
-    if (await isExpired(d.citizenId) || !alive()) return;          // เลยเวลานัด
-    const dups = await findExisting(d);
+    const dups = await HospitalApi.findExisting(d);
     if (!alive()) return;
     if (dups.length) {
       const same = await askDuplicate(d);                       // true = คนเดิม, false = ผู้ป่วยใหม่จริง, null = ถูกรีเซ็ต
@@ -903,7 +1424,7 @@ $('#f').addEventListener('submit', e => {
       showMsg('ไม่สร้างประวัติซ้ำ', 'เลขบัตรนี้มีประวัติแล้ว หากข้อมูลไม่ใช่ของท่าน กรุณาติดต่อเจ้าหน้าที่');
       return;
     }
-    const registration = await submitNewPatient(d);
+    const registration = await HospitalApi.registerPatient(d);
     if (!alive()) return;
     activePatientId = registration.patientId;
     form.reset(); initAddress();
@@ -916,10 +1437,19 @@ $('#f').addEventListener('submit', e => {
 /* ===== ผู้ป่วยเก่า ===== */
 let found = null;
 let lookupRequest = 0;
+let foundFromCard = false;
 function clearFoundPatient() {
-  found = null; $('#found').hidden = true; $('#fname').textContent = '';
+  found = null; foundFromCard = false; $('#found').hidden = true; $('#fname').textContent = '';
+  $('#g').hidden = false;
   $('#yes').disabled = true; $('#yes').textContent = 'ยืนยันข้อมูลและเลือกนัด';
   $('#foundBookings').replaceChildren(); $('#foundBookingNotice').textContent = '';
+  const gBack = $('#g button.ghost');
+  if (gBack) gBack.setAttribute('data-go', 'home');
+  const noBtn = $('#no');
+  if (noBtn) { noBtn.removeAttribute('data-go'); noBtn.textContent = 'ไม่ใช่ท่าน'; }
+  const fp = $('#foundPhone'); if (fp) { fp.value = ''; fp.setCustomValidity(''); }
+  const phoneBox = $('#cardPhoneBox'); if (phoneBox) phoneBox.hidden = true;
+  const statusEl = $('#phoneSaveStatus'); if (statusEl) { statusEl.hidden = true; statusEl.textContent = ''; }
 }
 function renderFoundBookings(rows) {
   const list = $('#foundBookings'); list.replaceChildren();
@@ -927,10 +1457,20 @@ function renderFoundBookings(rows) {
   const statuses = { confirmed: 'จองแล้ว · ยังไม่ได้แจ้งมาถึง', checked_in: 'แจ้งมาถึงแล้ว', in_exam: 'เรียกคิวแล้ว / กำลังตรวจ', completed: 'รับบริการเสร็จแล้ว' };
   for (const row of rows) {
     const card = document.createElement('article'); card.className = 'booking-summary-card'; card.setAttribute('role', 'listitem');
+    card.dataset.status = row.status || 'confirmed';
     const details = document.createElement('dl');
     const date = new Intl.DateTimeFormat('th-TH', { dateStyle: 'long', timeZone: 'Asia/Bangkok' }).format(new Date(row.date + 'T00:00:00+07:00'));
-    for (const [label, value] of [['แผนก', row.department], ['เลขคิว', row.queueNumber], ['วันนัด', date], ['เวลานัด', row.time + ' น.'], ['สถานะ', statuses[row.status] || row.status], ['การเช็กอิน', ['in_exam', 'completed'].includes(row.status) ? 'ไม่ต้องแจ้งมาถึงซ้ำ หากต้องการความช่วยเหลือกรุณาติดต่อเจ้าหน้าที่' : row.alreadyCheckedIn ? 'แจ้งมาถึงไว้แล้ว' : !row.isToday ? 'ยังไม่ถึงวันนัด' : row.canCheckIn ? 'เช็กอินได้หลังยืนยันและเลือกนัด' : 'ยังไม่เปิดให้เช็กอิน กรุณาตรวจเวลานัดหรือติดต่อเจ้าหน้าที่']]) {
+    const fields = [
+      ['dept', 'แผนก', row.department],
+      ['queue', 'เลขคิว', row.queueNumber],
+      ['date', 'วันนัด', date],
+      ['time', 'เวลานัด', row.time + ' น.'],
+      ['status', 'สถานะ', statuses[row.status] || row.status],
+      ['checkin', 'การเช็กอิน', ['in_exam', 'completed'].includes(row.status) ? 'ไม่ต้องแจ้งมาถึงซ้ำ หากต้องการความช่วยเหลือกรุณาติดต่อเจ้าหน้าที่' : row.alreadyCheckedIn ? 'แจ้งมาถึงไว้แล้ว' : !row.isToday ? 'ยังไม่ถึงวันนัด' : row.canCheckIn ? 'เช็กอินได้หลังยืนยันและเลือกนัด' : 'ยังไม่เปิดให้เช็กอิน กรุณาตรวจเวลานัดหรือติดต่อเจ้าหน้าที่']
+    ];
+    for (const [key, label, value] of fields) {
       const group = document.createElement('div'), term = document.createElement('dt'), description = document.createElement('dd');
+      group.dataset.field = key;
       term.textContent = label; description.textContent = value; group.append(term, description); details.append(group);
     }
     card.append(details); list.append(card);
@@ -944,7 +1484,7 @@ async function openNewRegistration(key, card, current) {
   initAddress(); setEntryMode(true);
   let missing = [];
   if (card) { missing = fillFromCard(card); cardDataLoaded = true; }
-  else { $('#f').elements.citizenId.value = key; $('#f').elements.citizenId.dispatchEvent(new Event('input', { bubbles: true })); }
+  else if (hasNationalIdFormat(key)) { $('#f').elements.citizenId.value = key; $('#f').elements.citizenId.dispatchEvent(new Event('input', { bubbles: true })); }
   $('#g').reset();
   $('#triageTitle').textContent = 'คัดกรองอาการเบื้องต้น';
   show('new');
@@ -955,13 +1495,14 @@ async function findAndShow(key, alive, card = null) {
   const request = ++lookupRequest;
   clearFoundPatient();
   const current = () => alive() && request === lookupRequest;
-  if (HospitalApi.mode !== 'mock' && !hasNationalIdFormat(key)) {
+  if (HospitalApi.mode !== 'mock' && !hasNationalIdFormat(key) && !/^0\d{8,9}$/.test(key)) {
     await openNewRegistration(key, null, current);
     if (current()) { $('#f').elements.citizenId.focus(); validateInlineForm($('#f')); }
     return;
   }
   let p;
-  try { p = await lookupPatient(key); }
+  const cardData = card ? cardToWebData(card) : null;
+  try { p = await HospitalApi.lookupPatient(key, cardData?.first ? { first: cardData.first, last: cardData.last } : null); }
   catch (error) {
     // A rejected lookup ID belongs on the editable form, not a dead-end modal.
     // Authentication/network/server errors must still stop the lookup.
@@ -973,32 +1514,97 @@ async function findAndShow(key, alive, card = null) {
   }
   if (!current()) return;
   if (!p) { await openNewRegistration(key, card, current); return; }
-  if (await isExpired(key) || !current()) return;       // เลยเวลานัด
   const bookings = await HospitalApi.getAppointments(p.patientId, 'upcoming');
   if (!current()) return;
   found = p;
+  foundFromCard = Boolean(card);
   if (document.querySelector('.screen.active')?.id === 'home') show('old');
+  const formattedPhone = found.phone ? fmtPhone(digitsOf(found.phone)) : '';
+  $('#ph').value = formattedPhone;
+  $('#ph').setCustomValidity('');
+  const fp = $('#foundPhone');
+  if (fp) { fp.value = formattedPhone; fp.setCustomValidity(''); }
+  const phoneBox = $('#cardPhoneBox');
+  if (phoneBox) phoneBox.hidden = !foundFromCard;
+  $('#g').hidden = foundFromCard;
+  const gBack = $('#g button.ghost'), noBtn = $('#no');
+  if (foundFromCard) {
+    if (gBack) gBack.removeAttribute('data-go');
+    if (noBtn) { noBtn.setAttribute('data-go', 'home'); noBtn.textContent = '← ย้อนกลับ'; }
+  } else {
+    if (gBack) gBack.setAttribute('data-go', 'home');
+    if (noBtn) { noBtn.removeAttribute('data-go'); noBtn.textContent = 'ไม่ใช่ท่าน'; }
+  }
   $('#fname').textContent = found.name;
   renderFoundBookings(bookings);
   $('#yes').disabled = false;
-  $('#yes').textContent = bookings.some(row => row.isToday) ? 'ยืนยันข้อมูลและเลือกนัด' : 'ยืนยันข้อมูลและแจ้งเหตุผลที่มา';
+  $('#yes').textContent = bookings.some(row => row.isToday) ? 'เช็กอินตามนัด' : 'รับคิววันนี้';
   $('#found').hidden = false;
 }
+async function savePatientPhoneIfChanged() {
+  if (!found?.patientId) return true;
+  const fp = $('#foundPhone');
+  const raw = digitsOf(fp ? fp.value : $('#ph').value);
+  if (raw === digitsOf(found.phone || '')) return true;
+  if (raw && !/^0\d{8,9}$/.test(raw)) {
+    if (fp) { fp.setCustomValidity('กรุณากรอกเบอร์โทรศัพท์ 9–10 หลัก (ขึ้นต้นด้วย 0)'); fp.reportValidity(); }
+    return false;
+  }
+  const res = await HospitalApi.updatePatientPhone(found.patientId, raw);
+  found.phone = res.phone || '';
+  const formatted = found.phone ? fmtPhone(digitsOf(found.phone)) : '';
+  $('#ph').value = formatted;
+  if (fp) { fp.value = formatted; fp.setCustomValidity(''); }
+  const statusEl = $('#phoneSaveStatus');
+  if (statusEl) { statusEl.hidden = false; statusEl.textContent = found.phone ? 'บันทึกเบอร์โทรศัพท์เรียบร้อยแล้ว' : 'ล้างเบอร์โทรศัพท์เรียบร้อยแล้ว'; }
+  return true;
+}
+$('#foundPhone')?.addEventListener('input', () => {
+  $('#ph').value = $('#foundPhone').value;
+  const statusEl = $('#phoneSaveStatus');
+  if (statusEl) { statusEl.hidden = true; statusEl.textContent = ''; }
+});
+$('#savePhoneBtn')?.addEventListener('click', () => {
+  if (!found?.patientId) return;
+  guarded($('#found'), async alive => {
+    try {
+      const ok = await savePatientPhoneIfChanged();
+      if (alive() && ok) {
+        const statusEl = $('#phoneSaveStatus');
+        if (statusEl && statusEl.hidden) { statusEl.hidden = false; statusEl.textContent = 'เบอร์โทรศัพท์เป็นปัจจุบันแล้ว'; }
+      }
+    } catch (error) {
+      if (alive()) showMsg('บันทึกเบอร์โทรไม่สำเร็จ', error.message || 'กรุณาลองใหม่อีกครั้ง');
+    }
+  });
+});
 $('#g').addEventListener('submit', e => {
   e.preventDefault();
   if (!validateInlineForm(e.target)) return;
   guarded(e.target, alive => findAndShow(digitsOf($('#ph').value), alive));
 });
-$('#ph').addEventListener('input', () => { lookupRequest++; clearFoundPatient(); });
+$('#ph').addEventListener('input', () => {
+  lookupRequest++;
+  clearFoundPatient();
+});
 
-$('#no')?.addEventListener('click', () => { lookupRequest++; clearFoundPatient(); $('#ph').value = ''; $('#ph').focus(); });
+$('#no')?.addEventListener('click', () => {
+  if (foundFromCard) { resetAll(); return; }
+  lookupRequest++; clearFoundPatient(); $('#ph').value = ''; $('#ph').focus();
+});
 $('#yes')?.addEventListener('click', async () => {
   if (!found) return;
+  try {
+    if (!(await savePatientPhoneIfChanged())) return;
+  } catch (error) {
+    showMsg('บันทึกเบอร์โทรไม่สำเร็จ', error.message || 'กรุณาลองใหม่อีกครั้ง');
+    return;
+  }
   activePatientId = found.patientId ?? null;
   clearFoundPatient(); $('#g').reset();
   const current = session;
   try { await proceedPatient('old', () => current === session); }
-  catch (error) { if (current === session) showMsg('ระบบขัดข้อง', error.message); }
+  catch (error) { if (current === session) showMsg(error.code === 'KIOSK_DISABLED' ? 'ตู้ปิดให้บริการชั่วคราว' : 'ระบบขัดข้อง', error.message); }
 });
 
 /* ===== รีเซ็ตอัตโนมัติเมื่อไม่มีใครแตะจอ ===== */
@@ -1009,20 +1615,18 @@ const WARN_SEC = 10;         // นับถอยหลังก่อนรี
 function resetAll() {
   session++;                                              // ยกเลิกงานที่ค้างอยู่
   appointmentConfirmAction = null;
-  $('#visitReasonForm').reset(); $('#visitReasonText').setCustomValidity(''); $('#visitReasonNotice').textContent = '';
+  resetVisitQuiz(); $('#visitReasonNotice').textContent = '';
   lookupRequest++; clearFoundPatient();
   slotRequest++; bookingSchedule = null; $('#slotPanel').hidden = true;
   $('#appointmentList').replaceChildren();
   $('#fname').textContent = ''; $('#dtitle').textContent = ''; $('#dbody').textContent = '';
   dupResolve?.(null);
-  ['#late', '#idle', '#dup', '#msg'].forEach(s => $(s).hidden = true);
+  ['#idle', '#dup', '#msg'].forEach(s => $(s).hidden = true);
   $('#f').reset(); initAddress(); $('#g').reset(); $('#found').hidden = true; found = null;
-  clearRemaining();
   $('#triageTitle').textContent = 'คัดกรองอาการเบื้องต้น';
   resetTriageResult();
   show('home');
 }
-$('#lateok')?.addEventListener('click', resetAll);
 
 let idleTimer, countTimer;
 function armIdle() {
@@ -1043,67 +1647,163 @@ function startCountdown() {
 }
 ['pointerdown', 'keydown', 'input'].forEach(ev => document.addEventListener(ev, armIdle, true));
 
-/* ===== แสดงเวลาที่เหลือสำหรับยืนยันตัวตน ===== */
-const NOTICE_DEFAULT = HospitalApi.mode === 'mock' ? `กรุณายืนยันตัวตนภายใน ${GRACE_MINUTES} นาทีหลังจองคิว (จำลอง)` : 'แจ้งมาถึงตามวันและเวลานัด · เหตุฉุกเฉินให้ขอความช่วยเหลือเจ้าหน้าที่ทันที';
-let deadlineTimer;
-const NOTICE_CIRCUMFERENCE = 2 * Math.PI * 28;
-const notice = $('.notice');
-const noticeProgress = $('#noticeProgress');
-const noticeMinutes = $('#noticeMinutes');
-const noticeState = $('#noticeState');
-function updateNotice(remainMs, end) {
-  const totalMs = GRACE_MINUTES * 60000;
-  const ratio = Math.max(0, Math.min(1, remainMs / totalMs));
-  const left = Math.max(0, Math.ceil(remainMs / 60000));
-  const urgent = remainMs <= 10 * 60000;
-  const warning = remainMs <= 20 * 60000;
-  noticeProgress.style.strokeDashoffset = String(NOTICE_CIRCUMFERENCE * (1 - ratio));
-  noticeMinutes.textContent = left;
-  notice.classList.toggle('warning', warning && !urgent);
-  notice.classList.toggle('danger', urgent);
-  noticeState.textContent = left <= 0 ? 'หมดเวลา' : urgent ? 'ใกล้หมดเวลา' : warning ? 'เหลือเวลาไม่มาก' : 'เวลายืนยันตัวตน';
-  if (left <= 0) {
-    $('#noticetxt').textContent = 'กรุณาติดต่อเจ้าหน้าที่เพื่อดำเนินการต่อ';
-  } else {
-    const deadline = new Date(end).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' });
-    $('#noticetxt').textContent = `ยืนยันก่อน ${deadline} น.`;
-  }
-}
-function showRemaining(bookedAt) {
-  clearInterval(deadlineTimer);
-  const end = new Date(bookedAt).getTime() + GRACE_MINUTES * 60000;
-  const tick = () => {
-    const remainMs = end - Date.now();
-    updateNotice(remainMs, end);
-    if (remainMs <= 0) clearInterval(deadlineTimer);
-  };
-  tick();
-  deadlineTimer = setInterval(tick, 1000);
-}
-function clearRemaining() {
-  clearInterval(deadlineTimer);
-  noticeProgress.style.strokeDashoffset = '0';
-  noticeMinutes.textContent = HospitalApi.mode === 'mock' ? GRACE_MINUTES : '—';
-  noticeState.textContent = HospitalApi.mode === 'mock' ? 'เวลายืนยันตัวตน' : 'ตามเวลานัด';
-  $('#noticetxt').textContent = NOTICE_DEFAULT;
-  notice.classList.remove('warning', 'danger');
-}
-
-clearRemaining();
 initAddress();        // แสดงข้อมูลสำรองทันที
 loadAddressData();    // แล้วโหลดข้อมูลทั้งประเทศมาแทน
 
-/* ===== ตั้งค่าหน้าจอสำหรับเจ้าหน้าที่ (จำค่าไว้ใน browser ของเครื่องนี้) ===== */
+/* ===== ตั้งค่าหน้าจอและประเภทตู้สำหรับเจ้าหน้าที่ (จำค่าไว้ใน browser ของเครื่องนี้) ===== */
 const settingsModal = $('#settingsModal');
+const settingsPinGate = $('#settingsPinGate');
+const settingsControls = $('#settingsControls');
+const settingsPinForm = $('#settingsPinForm');
+const settingsPinInput = $('#settingsPinInput');
+const settingsPinError = $('#settingsPinError');
+const settingsNewPin = $('#settingsNewPin');
+const settingsConfirmPin = $('#settingsConfirmPin');
+const settingsNewPinError = $('#settingsNewPinError');
+const settingsPinChangeDetails = $('#settingsPinChangeDetails');
+const settingsDepartmentSelect = $('#settingsDepartment');
+const settingsDepartmentWrap = $('#settingsDepartmentWrap');
+
+const KIOSK_PIN_STORAGE_KEY = 'hospitalRegistration.settingsPinHash';
+const DEFAULT_SETTINGS_PIN_HASH = '0013e9fa899c77dc20b504de4ef71531cfc606656866aec0ac6b576876ee7cd0';
+let settingsUnlocked = false;
+let settingsPinFailures = 0;
+let settingsPinLockUntil = 0;
+
+function sha256Fallback(text) {
+  const bytes = new TextEncoder().encode(text);
+  const k = [0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2];
+  const h = [0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19];
+  const bitLen = bytes.length * 8;
+  const totalLen = Math.ceil((bytes.length + 9) / 64) * 64;
+  const buf = new Uint8Array(totalLen);
+  buf.set(bytes); buf[bytes.length] = 0x80;
+  const view = new DataView(buf.buffer);
+  view.setUint32(totalLen - 8, Math.floor(bitLen / 0x100000000), false);
+  view.setUint32(totalLen - 4, bitLen >>> 0, false);
+  const w = new Uint32Array(64);
+  const rotr = (v, n) => (v >>> n) | (v << (32 - n));
+  for (let i = 0; i < totalLen; i += 64) {
+    for (let j = 0; j < 16; j++) w[j] = view.getUint32(i + j * 4, false);
+    for (let j = 16; j < 64; j++) {
+      const s0 = rotr(w[j-15], 7) ^ rotr(w[j-15], 18) ^ (w[j-15] >>> 3);
+      const s1 = rotr(w[j-2], 17) ^ rotr(w[j-2], 19) ^ (w[j-2] >>> 10);
+      w[j] = (w[j-16] + s0 + w[j-7] + s1) >>> 0;
+    }
+    let [a,b,c,d,e,f,g,hh] = h;
+    for (let j = 0; j < 64; j++) {
+      const t1 = (hh + (rotr(e,6)^rotr(e,11)^rotr(e,25)) + ((e&f)^(~e&g)) + k[j] + w[j]) >>> 0;
+      const t2 = ((rotr(a,2)^rotr(a,13)^rotr(a,22)) + ((a&b)^(a&c)^(b&c))) >>> 0;
+      hh = g; g = f; f = e; e = (d + t1) >>> 0; d = c; c = b; b = a; a = (t1 + t2) >>> 0;
+    }
+    h[0]=(h[0]+a)>>>0; h[1]=(h[1]+b)>>>0; h[2]=(h[2]+c)>>>0; h[3]=(h[3]+d)>>>0;
+    h[4]=(h[4]+e)>>>0; h[5]=(h[5]+f)>>>0; h[6]=(h[6]+g)>>>0; h[7]=(h[7]+hh)>>>0;
+  }
+  return h.map(v => v.toString(16).padStart(8, '0')).join('');
+}
+
+async function hashSettingsPin(pin) {
+  const payload = 'mediqueue-kiosk-pin-v1:' + String(pin);
+  if (window.crypto?.subtle) {
+    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(payload));
+    return [...new Uint8Array(digest)].map(b => b.toString(16).padStart(2, '0')).join('');
+  }
+  return sha256Fallback(payload);
+}
+
+function expectedSettingsPinHash() {
+  const saved = readKioskSetting(KIOSK_PIN_STORAGE_KEY);
+  if (/^[a-f0-9]{64}$/.test(saved)) return saved;
+  if (/^[a-f0-9]{64}$/.test(serverKioskCfg.settingsPinHash || '')) return serverKioskCfg.settingsPinHash;
+  return DEFAULT_SETTINGS_PIN_HASH;
+}
+
+function populateSettingsDepartments() {
+  if (!settingsDepartmentSelect) return;
+  const previous = settingsDepartmentSelect.value || currentDepartmentCode || kioskDepartments[0]?.code || '';
+  settingsDepartmentSelect.replaceChildren(
+    ...kioskDepartments.map(dept => new Option(`${dept.name} (${dept.code})`, dept.code))
+  );
+  if (kioskDepartments.some(dept => dept.code === previous)) settingsDepartmentSelect.value = previous;
+}
+
+function syncSettingsDepartmentVisibility() {
+  const mode = document.querySelector('input[name="kioskModeChoice"]:checked')?.value;
+  if (settingsDepartmentWrap) settingsDepartmentWrap.hidden = mode !== 'department';
+}
+
+document.querySelectorAll('input[name="kioskModeChoice"]').forEach(input => {
+  input.addEventListener('change', syncSettingsDepartmentVisibility);
+});
+
+let lastKioskConfigSync = 0;
+async function hydrateKioskDepartments(force = false) {
+  if (HospitalApi.mode === 'mock') { populateSettingsDepartments(); applyKioskModeUi(); return; }
+  if (!force && Date.now() - lastKioskConfigSync < 15000) return;
+  lastKioskConfigSync = Date.now();
+  try {
+    const cfg = await HospitalApi.getConfig();
+    if (Array.isArray(cfg?.allDepartments) && cfg.allDepartments.length) {
+      const merged = new Map();
+      for (const item of cfg.allDepartments) merged.set(item.code, { code: item.code, name: item.name });
+      for (const item of kioskDepartments) if (!merged.has(item.code)) merged.set(item.code, item);
+      kioskDepartments = [...merged.values()];
+    }
+    if (cfg?.visitQuiz && typeof cfg.visitQuiz === 'object' && cfg.visitQuiz.symptoms) {
+      visitQuizTree = cfg.visitQuiz;
+    } else if (cfg && Object.prototype.hasOwnProperty.call(cfg, 'visitQuiz')) {
+      visitQuizTree = { ...defaultVisitQuizTree };
+    }
+  } catch { /* fallback to built-in hospital departments & quiz */ }
+  populateSettingsDepartments();
+  applyKioskModeUi();
+}
+
+populateSettingsDepartments();
+applyKioskModeUi();
+void hydrateKioskDepartments(true);
+
+function lockSettingsModal() {
+  settingsUnlocked = false;
+  if (settingsPinGate) settingsPinGate.hidden = false;
+  if (settingsControls) settingsControls.hidden = true;
+  if (settingsPinInput) settingsPinInput.value = '';
+  if (settingsPinError) settingsPinError.textContent = '';
+  if (settingsNewPin) settingsNewPin.value = '';
+  if (settingsConfirmPin) settingsConfirmPin.value = '';
+  if (settingsNewPinError) settingsNewPinError.textContent = '';
+  if (settingsPinChangeDetails) settingsPinChangeDetails.open = false;
+}
+
+function unlockSettingsModal() {
+  settingsUnlocked = true;
+  settingsPinFailures = 0;
+  populateSettingsDepartments();
+  document.querySelector(`input[name="kioskModeChoice"][value="${currentKioskMode}"]`).checked = true;
+  if (currentDepartmentCode && kioskDepartments.some(item => item.code === currentDepartmentCode)) {
+    settingsDepartmentSelect.value = currentDepartmentCode;
+  }
+  syncSettingsDepartmentVisibility();
+  document.querySelector(`input[name="layoutChoice"][value="${currentLayout}"]`).checked = true;
+  const themeRadio = document.querySelector(`input[name="themeChoice"][value="${currentTheme}"]`);
+  if (themeRadio) themeRadio.checked = true;
+  if (settingsPinGate) settingsPinGate.hidden = true;
+  if (settingsControls) settingsControls.hidden = false;
+  $('#settingsCancel').focus();
+}
+
 function closeSettings() {
+  lockSettingsModal();
   settingsModal.hidden = true;
   $('#settingsOpen').focus();
 }
+
 $('#settingsOpen').addEventListener('click', () => {
-  document.querySelector(`input[name="layoutChoice"][value="${currentLayout}"]`).checked = true;
+  lockSettingsModal();
   settingsModal.hidden = false;
-  $('#settingsCancel').focus();
+  settingsPinInput?.focus();
 });
+$('#settingsPinCancel')?.addEventListener('click', closeSettings);
 $('#settingsCancel').addEventListener('click', closeSettings);
 settingsModal.addEventListener('click', event => {
   if (event.target === settingsModal) closeSettings();
@@ -1111,22 +1811,105 @@ settingsModal.addEventListener('click', event => {
 document.addEventListener('keydown', event => {
   if (event.key === 'Escape' && !settingsModal.hidden) closeSettings();
 });
-$('#settingsSave').addEventListener('click', () => {
-  const selected = document.querySelector('input[name="layoutChoice"]:checked')?.value;
-  if (!validLayouts.has(selected)) return;
+
+$('#settingsPinKeypad')?.addEventListener('click', event => {
+  const button = event.target.closest('button');
+  if (!button || !settingsPinInput) return;
+  settingsPinError.textContent = '';
+  if (button.dataset.pinDigit !== undefined) {
+    if (settingsPinInput.value.length < 8) settingsPinInput.value += button.dataset.pinDigit;
+  } else if (button.dataset.pinAction === 'back') {
+    settingsPinInput.value = settingsPinInput.value.slice(0, -1);
+  } else if (button.dataset.pinAction === 'clear') {
+    settingsPinInput.value = '';
+  }
+  settingsPinInput.focus();
+});
+
+settingsPinInput?.addEventListener('input', () => {
+  settingsPinInput.value = settingsPinInput.value.replace(/\D/g, '').slice(0, 8);
+  settingsPinError.textContent = '';
+});
+
+settingsPinForm?.addEventListener('submit', async event => {
+  event.preventDefault();
+  const now = Date.now();
+  if (now < settingsPinLockUntil) {
+    const left = Math.ceil((settingsPinLockUntil - now) / 1000);
+    settingsPinError.textContent = `กรอกรหัสผิดหลายครั้ง กรุณารอ ${left} วินาที`;
+    return;
+  }
+  const entered = digitsOf(settingsPinInput.value);
+  if (entered.length < 4) {
+    settingsPinError.textContent = 'กรุณากรอกรหัสผ่านอย่างน้อย 4 หลัก';
+    settingsPinInput.focus();
+    return;
+  }
+  const digest = await hashSettingsPin(entered);
+  if (digest !== expectedSettingsPinHash()) {
+    settingsPinFailures += 1;
+    settingsPinInput.value = '';
+    if (settingsPinFailures >= 5) {
+      settingsPinLockUntil = Date.now() + 10000;
+      settingsPinFailures = 0;
+      settingsPinError.textContent = 'กรอกรหัสผิดครบ 5 ครั้ง กรุณารอ 10 วินาที';
+    } else {
+      settingsPinError.textContent = 'รหัสผ่านไม่ถูกต้อง';
+    }
+    settingsPinInput.focus();
+    return;
+  }
+  unlockSettingsModal();
+});
+
+$('#settingsSave').addEventListener('click', async () => {
+  if (!settingsUnlocked) return;
+  const selectedLayout = document.querySelector('input[name="layoutChoice"]:checked')?.value;
+  const selectedTheme = document.querySelector('input[name="themeChoice"]:checked')?.value || currentTheme;
+  const selectedMode = document.querySelector('input[name="kioskModeChoice"]:checked')?.value;
+  const selectedDept = validDeptCode(settingsDepartmentSelect?.value || '');
+  if (!validLayouts.has(selectedLayout) || !validKioskModes.has(selectedMode) || !validThemes.has(selectedTheme)) return;
+  if (selectedMode === 'department' && !selectedDept) {
+    showMsg('กรุณาเลือกแผนก', 'กรุณาเลือกแผนกที่ตั้งตู้ Kiosk เครื่องนี้');
+    return;
+  }
+  const newPin = digitsOf(settingsNewPin?.value || '');
+  const confirmPin = digitsOf(settingsConfirmPin?.value || '');
+  if (settingsNewPinError) settingsNewPinError.textContent = '';
+  let nextPinHash = null;
+  if (newPin || confirmPin) {
+    if (!/^\d{4,8}$/.test(newPin)) {
+      if (settingsNewPinError) settingsNewPinError.textContent = 'รหัสผ่านใหม่ต้องเป็นตัวเลข 4–8 หลัก';
+      settingsNewPin?.focus();
+      return;
+    }
+    if (newPin !== confirmPin) {
+      if (settingsNewPinError) settingsNewPinError.textContent = 'รหัสผ่านใหม่ทั้งสองช่องไม่ตรงกัน';
+      settingsConfirmPin?.focus();
+      return;
+    }
+    nextPinHash = await hashSettingsPin(newPin);
+  }
   try {
-    localStorage.setItem(LAYOUT_STORAGE_KEY, selected);
+    localStorage.setItem(LAYOUT_STORAGE_KEY, selectedLayout);
+    localStorage.setItem(THEME_STORAGE_KEY, selectedTheme);
+    localStorage.setItem(KIOSK_MODE_STORAGE_KEY, selectedMode);
+    localStorage.setItem(KIOSK_DEPT_STORAGE_KEY, selectedMode === 'department' ? selectedDept : '');
+    if (nextPinHash) localStorage.setItem(KIOSK_PIN_STORAGE_KEY, nextPinHash);
   } catch {
     showMsg('บันทึกการตั้งค่าไม่ได้', 'กรุณาเปิดเว็บผ่านเครื่องเซิร์ฟเวอร์ภายในเครื่อง แล้วลองอีกครั้ง');
     return;
   }
-  currentLayout = selected;
-  applyLayout(selected);
+  currentLayout = selectedLayout;
+  currentTheme = selectedTheme;
+  currentKioskMode = selectedMode;
+  currentDepartmentCode = selectedMode === 'department' ? selectedDept : '';
+  applyLayout(selectedLayout);
+  applyTheme(selectedTheme);
+  applyKioskModeUi();
   const url = new URL(location.href);
-  if (url.searchParams.has('layout')) {
-    url.searchParams.delete('layout');
-    history.replaceState(null, '', url);
-  }
+  for (const param of ['layout', 'theme', 'kioskMode', 'department']) url.searchParams.delete(param);
+  history.replaceState(null, '', url);
   closeSettings();
 });
 

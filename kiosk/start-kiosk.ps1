@@ -31,8 +31,11 @@ if ($GatewayOnly) {
   $kioskProcess.Dispose()
   exit 0
 }
-$kioskPython = Join-Path $kioskRoot '.venv\Scripts\python.exe'
-if (!(Test-Path -LiteralPath $kioskPython)) {
+$kioskPython = @(
+  (Join-Path $projectRoot '.local\runtime\python-card-bridge\python.exe'),
+  (Join-Path $kioskRoot '.venv\Scripts\python.exe')
+) | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+if (!$kioskPython) {
   $kioskPythonCommand = Get-Command python.exe -ErrorAction SilentlyContinue
   $kioskPython = if ($kioskPythonCommand -and $kioskPythonCommand.Source -notmatch 'WindowsApps') { $kioskPythonCommand.Source } else { $null }
 }
